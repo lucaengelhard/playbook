@@ -37,6 +37,20 @@ type Component interface {
 	Upload(dirPath string) error
 }
 
+func marshal[T Component](c T) ([]byte, error) {
+	ty := reflect.TypeOf(c).Elem()
+
+
+
+	return json.Marshal(&struct {
+		Type string
+		*T
+	}{
+		ty.Name(),
+		(*Alias)(t),
+	})
+}
+
 type RichText struct {
 	Content string
 }
@@ -53,6 +67,18 @@ func (t *RichText) Editor() (name string, editor fyne.CanvasObject) {
 }
 func (t *RichText) Upload(dirPath string) error {
 	return nil
+}
+func (t *RichText) MarshalJSON() ([]byte, error) {
+	type Alias RichText
+
+	ty := reflect.TypeOf(t).Elem()
+
+	return json.Marshal(&struct {
+		Title string
+		*Alias
+	}{
+		ty.Name(),
+		(*Alias)(t)})
 }
 
 type Image struct {
@@ -94,7 +120,6 @@ func (i *Image) Editor() (name string, editor fyne.CanvasObject) {
 
 	return "Image", container.NewVBox(button, description)
 }
-
 func (i *Image) Upload(dirPath string) error {
 	file, err := os.ReadFile(i.Path)
 	if err != nil {
@@ -128,7 +153,6 @@ func (g *Gallery) Editor() (name string, editor fyne.CanvasObject) {
 
 	return "Gallery", galleryForm
 }
-
 func (g *Gallery) Upload(dirPath string) error {
 	var err error
 	for _, i := range g.Images {

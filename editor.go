@@ -34,9 +34,6 @@ type Page struct {
 
 type Component interface {
 	Editor() (name string, editor fyne.CanvasObject)
-}
-
-type Uploadable interface {
 	Upload(dirPath string) error
 }
 
@@ -53,6 +50,9 @@ func (t *RichText) Editor() (name string, editor fyne.CanvasObject) {
 	}
 
 	return "Rich Text", entry
+}
+func (t *RichText) Upload(dirPath string) error {
+	return nil
 }
 
 type Image struct {
@@ -186,9 +186,7 @@ func Scaffold(play Play) error {
 
 	for _, p := range play.Pages {
 		for _, c := range p.Components {
-			if reflect.TypeOf(c).Implements(reflect.TypeFor[Uploadable]()) {
-				c.(Uploadable).Upload(dirPath)
-			}
+			c.Upload(dirPath)
 		}
 	}
 

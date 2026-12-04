@@ -8,10 +8,12 @@ import (
 	"log"
 	"os"
 	"path"
+	"reflect"
 	"strings"
 	"uuid"
 
 	"fyne.io/fyne/v2"
+	"fyne.io/fyne/v2/container"
 	"fyne.io/fyne/v2/widget"
 	"github.com/ncruces/zenity"
 )
@@ -21,10 +23,125 @@ var frontendFs embed.FS
 var frontendPath = path.Join("frontend", "dist")
 
 type Play struct {
-	Title     string
-	HeroImage string
-	Content   string
-	Gallery   []string `json:"Gallery,omitempty"`
+	Title string
+	Pages []*Page
+}
+
+type Page struct {
+	Title      string
+	Components []Component
+}
+
+type Component interface {
+	Editor() (name string, editor fyne.CanvasObject)
+}
+
+type Uploadable interface {
+	Upload(dirPath string) error
+}
+
+type RichText struct {
+	Content string
+}
+
+func (t *RichText) Editor() (name string, editor fyne.CanvasObject) {
+	entry := widget.NewMultiLineEntry()
+	entry.Text = t.Content
+
+	entry.OnChanged = func(s string) {
+		t.Content = s
+	}
+
+	return "Rich Text", entry
+}
+
+type Image struct {
+	Path        string
+	Description string
+}
+
+func (i *Image) Editor() (name string, editor fyne.CanvasObject) {
+	button := widget.NewButton("Select Image...", func() {
+		file, err := zenity.SelectFile(
+			zenity.FileFilters{
+				{
+					Name:     "Images",
+					Patterns: []string{"*.png", "*.jpg"},
+					CaseFold: true,
+				},
+				{
+					Name:     "All Files",
+					Patterns: []string{"*"},
+					CaseFold: true,
+				},
+			})
+
+		if err != nil {
+			// TODO
+			return
+		}
+
+		i.Path = file
+	})
+
+	description := widget.NewMultiLineEntry()
+	description.Text = i.Description
+	description.PlaceHolder = "Description"
+
+	description.OnChanged = func(s string) {
+		i.Description = s
+	}
+
+	return "Image", container.NewVBox(button, description)
+}
+
+func (i *Image) Upload(dirPath string) error {
+	file, err := os.ReadFile(i.Path)
+	if err != nil {
+		return err
+	}
+
+	i.Path = NewMediaPath(i.Path)
+
+	err = os.WriteFile(path.Join(dirPath, i.Path), file, 0755)
+	if err != nil {
+		return err
+	}
+
+	return nil
+}
+
+type Gallery struct {
+	Images []*Image
+}
+
+func (g *Gallery) Editor() (name string, editor fyne.CanvasObject) {
+	galleryForm := widget.NewForm()
+
+	button := widget.NewButton("Add Image...", func() {
+		image := &Image{}
+		galleryForm.Append(image.Editor())
+		g.Images = append(g.Images, image)
+	})
+
+	galleryForm.Append("", button)
+
+	return "Gallery", galleryForm
+}
+
+func (g *Gallery) Upload(dirPath string) error {
+	var err error
+	for _, i := range g.Images {
+		err = i.Upload(dirPath)
+	}
+
+	return err
+}
+
+var contentTypes = []reflect.Type{
+	reflect.TypeFor[RichText](),
+	reflect.TypeFor[Image](),
+	reflect.TypeFor[Gallery](),
 }
 
 func uploadFrontendFiles(entries []fs.DirEntry, dirPath string) error {
@@ -67,34 +184,11 @@ func Scaffold(play Play) error {
 		return err
 	}
 
-	heroImage, err := os.ReadFile(play.HeroImage)
-	if err != nil {
-		return err
-	}
-
-	heroImagePath := NewMediaPath(play.HeroImage)
-	play.HeroImage = heroImagePath
-	err = os.WriteFile(path.Join(dirPath, heroImagePath), heroImage, 0755)
-	if err != nil {
-		return err
-	}
-
-	if len(play.Gallery) > 0 {
-		for i, fsPath := range play.Gallery {
-			image, err := os.ReadFile(fsPath)
-			if err != nil {
-				log.Println(err)
-				continue
+	for _, p := range play.Pages {
+		for _, c := range p.Components {
+			if reflect.TypeOf(c).Implements(reflect.TypeFor[Uploadable]()) {
+				c.(Uploadable).Upload(dirPath)
 			}
-
-			mediaPath := NewMediaPath(fsPath)
-			err = os.WriteFile(path.Join(dirPath, mediaPath), image, 0755)
-
-			if err != nil {
-				log.Println(err)
-				continue
-			}
-			play.Gallery[i] = mediaPath
 		}
 	}
 
@@ -106,11 +200,14 @@ func Scaffold(play Play) error {
 
 }
 
-func createEditor(play Play, isNewPlay bool) *widget.Form {
-	var form *widget.Form
+func NewMediaPath(p string) string {
+	name := path.Base(p)
+	return path.Join("media", uuid.New().String()+"_"+name)
+}
 
+func createTitleEntry(form *widget.Form, text string, onChanged func(s string)) {
 	titleEntry := widget.NewEntry()
-	titleEntry.Text = play.Title
+	titleEntry.Text = text
 	titleEntry.Validator = func(value string) error {
 		title := strings.TrimSpace(value)
 
@@ -123,130 +220,68 @@ func createEditor(play Play, isNewPlay bool) *widget.Form {
 		return nil
 	}
 
-	heroImageText := "Select..."
-	if play.HeroImage != "" {
-		heroImageText = play.HeroImage
-	}
-	heroImageButton := widget.NewButton(heroImageText, nil)
+	titleEntry.OnChanged = onChanged
 
-	galleryButtonText := "Select Images..."
-	if len(play.Gallery) > 0 {
-		galleryButtonText = strings.Join(play.Gallery, "\n")
-	}
+	form.Append("Title", titleEntry)
+}
 
-	galleryButton := widget.NewButton(galleryButtonText, nil)
+func createEditor(play Play) *widget.Form {
+	form := widget.NewForm()
 
-	heroImageButton.OnTapped = func() {
-		{
-			go func() {
-				file, err := zenity.SelectFile(
-					zenity.FileFilters{
-						{
-							Name:     "Images",
-							Patterns: []string{"*.png", "*.jpg"},
-							CaseFold: true,
-						},
-						{
-							Name:     "All Files",
-							Patterns: []string{"*"},
-							CaseFold: true,
-						},
-					})
+	createTitleEntry(form, play.Title, func(s string) {
+		play.Title = s
+	})
 
-				if err != nil {
-					// TODO
-					return
-				}
+	pageEditor := func(page *Page) {
+		pageForm := widget.NewForm()
+		createTitleEntry(pageForm, page.Title, func(s string) {
+			page.Title = s
+		})
 
-				play.HeroImage = file
-				fyne.Do(func() {
-					heroImageButton.Text = play.HeroImage
-				})
-				fyne.Do(form.Refresh)
-			}()
+		form.Append("", pageForm)
+
+		for _, component := range page.Components {
+			pageForm.Append(component.Editor())
 		}
-	}
 
-	galleryButton.OnTapped = func() {
-		go func() {
-			files, err := zenity.SelectFileMultiple(
-				zenity.FileFilters{
-					{
-						Name:     "Images",
-						Patterns: []string{"*.png", "*.jpg"},
-						CaseFold: true,
-					},
-					{
-						Name:     "All Files",
-						Patterns: []string{"*"},
-						CaseFold: true,
-					},
-				},
-			)
+		buttonList := []fyne.CanvasObject{}
 
-			if err != nil {
-				// TODO
-				return
+		for _, contentType := range contentTypes {
+			newValue := reflect.New(contentType)
+
+			value, ok := reflect.TypeAssert[Component](newValue)
+			if !ok {
+				continue
 			}
 
-			play.Gallery = files
-			fyne.Do(func() {
-				galleryButton.Text = strings.Join(play.Gallery, "\n")
-			})
-			fyne.Do(form.Refresh)
-		}()
+			name, _ := value.Editor()
+			buttonList = append(buttonList, widget.NewButton(name, func() {
+				_, editor := value.Editor()
+				page.Components = append(page.Components, value)
+				pageForm.Append(name, editor)
+			}))
+		}
+
+		pageForm.Append("Add Item", container.NewHBox(buttonList...))
 	}
 
-	content := widget.NewMultiLineEntry()
-	content.Text = play.Content
-
-	form = widget.NewForm(
-		widget.NewFormItem("Title", titleEntry),
-		widget.NewFormItem("Content", content),
-		widget.NewFormItem("Hero Image", heroImageButton),
-		widget.NewFormItem("Gallery", galleryButton),
-	)
-	// check if hero image exists
-	form.Validator = func() error {
-		if play.HeroImage == "" {
-			return errors.New("Hero image is required")
-		}
-
-		var heroImagePath string
-		if isNewPlay {
-			heroImagePath = play.HeroImage
-		} else {
-			heroImagePath = path.Join("plays", play.Title, play.HeroImage)
-		}
-
-		info, err := os.Stat(heroImagePath)
-		if err != nil || !info.Mode().IsRegular() {
-			return errors.New("Invalid hero image file")
-		}
-		return nil
+	for _, page := range play.Pages {
+		pageEditor(page)
 	}
+
+	form.Append("Add Page", widget.NewButton("New", func() {
+		page := &Page{}
+		play.Pages = append(play.Pages, page)
+		pageEditor(page)
+	}))
 
 	form.OnSubmit = func() {
-		play.Title = titleEntry.Text
-		play.Content = content.Text
-
 		err := Scaffold(play)
 		if err != nil {
 			log.Println(err)
 		}
-
 		update()
-		// TODO
-		// Clear fields
-		// reset play struct
-		// Show Progress dialog (https://docs.fyne.io/api/v2/dialog/progressdialog/)
-		// Show Success Dialog
 	}
 
 	return form
-}
-
-func NewMediaPath(p string) string {
-	name := path.Base(p)
-	return path.Join("media", uuid.New().String()+"_"+name)
 }

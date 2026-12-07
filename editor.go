@@ -261,13 +261,12 @@ func createEditor(play Play) fyne.CanvasObject {
 		buttonList := []fyne.CanvasObject{}
 
 		for _, compType := range componentTypes {
-			newValue := NewComponent(compType)
-			name, _ := newValue.Editor()
+			name, _ := NewComponent(compType).Editor()
 
 			buttonList = append(buttonList, widget.NewButton(name, func() {
-				_, editor := newValue.Editor()
+				newValue := NewComponent(compType)
 				page.Components = append(page.Components, newValue)
-				pageForm.Append(name, editor)
+				pageForm.Append(newValue.Editor())
 			}))
 		}
 

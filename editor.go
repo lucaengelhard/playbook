@@ -13,6 +13,7 @@ import (
 
 	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/container"
+	"fyne.io/fyne/v2/layout"
 	"fyne.io/fyne/v2/widget"
 	"github.com/ncruces/zenity"
 )
@@ -72,7 +73,8 @@ func (component *Component) Editor() (title string, editor fyne.CanvasObject) {
 		}
 		return "Rich Text", entry
 	case Image:
-		button := widget.NewButton("Select Image...", func() {
+		button := widget.NewButton("Select Image...", func() {})
+		button.OnTapped = func() {
 			file, err := zenity.SelectFile(
 				zenity.FileFilters{
 					{
@@ -93,7 +95,12 @@ func (component *Component) Editor() (title string, editor fyne.CanvasObject) {
 			}
 
 			component.Path = file
-		})
+			button.Text = file
+		}
+
+		if component.Path != "" {
+			button.Text = component.Path
+		}
 
 		description := widget.NewMultiLineEntry()
 		description.Text = component.Content
@@ -114,6 +121,10 @@ func (component *Component) Editor() (title string, editor fyne.CanvasObject) {
 		})
 
 		galleryForm.Append("", button)
+
+		for _, i := range component.Images {
+			galleryForm.Append(i.Editor())
+		}
 
 		return string(component.Type), galleryForm
 	}
@@ -231,12 +242,15 @@ func createEditor(play Play) *widget.Form {
 	})
 
 	pageEditor := func(page *Page) {
+		spacer := layout.NewSpacer()
 		pageForm := widget.NewForm()
 		createTitleEntry(pageForm, page.Title, func(s string) {
 			page.Title = s
 		})
 
+		form.Append("", spacer)
 		form.Append("", pageForm)
+		form.Append("", spacer)
 
 		for _, component := range page.Components {
 			pageForm.Append(component.Editor())

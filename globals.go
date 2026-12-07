@@ -2,38 +2,10 @@ package main
 
 import (
 	"encoding/json/v2"
-	"flag"
 	"log"
 	"os"
 	"path"
 )
-
-type Tuple[T any] struct {
-	first  T
-	second T
-}
-type Settings struct {
-	Generate   bool
-	WindowSize Tuple[float32]
-}
-
-var GlobalSettings = &Observable[Settings]{
-	Data: Settings{
-		Generate:   false,
-		WindowSize: Tuple[float32]{800, 600},
-	},
-	Subscribers: []*func(Settings){},
-}
-
-func applyFlags() {
-	generateFlag := flag.Bool("gen", false, "Generate typescript types to ./frontend")
-	flag.Parse()
-
-	GlobalSettings.Update(func(s Settings) Settings {
-		s.Generate = *generateFlag
-		return s
-	})
-}
 
 var State = &Observable[[]Play]{
 	Data:        []Play{},

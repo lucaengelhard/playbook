@@ -1,4 +1,4 @@
-import type { Play } from "../types.gen.js";
+import type { Play } from "./types";
 
 // Optionale Frontend-Ergänzung; der erzeugte Backend-Typ bleibt unverändert.
 type Programmheft = Play & {

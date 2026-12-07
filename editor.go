@@ -234,8 +234,10 @@ func createTitleEntry(form *widget.Form, text string, onChanged func(s string)) 
 	form.Append("Title", titleEntry)
 }
 
-func createEditor(play Play) *widget.Form {
+func createEditor(play Play) fyne.CanvasObject {
+
 	form := widget.NewForm()
+	wrapper := container.NewVScroll(container.NewPadded(form))
 
 	createTitleEntry(form, play.Title, func(s string) {
 		play.Title = s
@@ -290,5 +292,5 @@ func createEditor(play Play) *widget.Form {
 		update()
 	}
 
-	return form
+	return wrapper
 }

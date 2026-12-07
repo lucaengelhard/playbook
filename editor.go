@@ -8,7 +8,6 @@ import (
 	"log"
 	"os"
 	"path"
-	"reflect"
 	"strings"
 	"uuid"
 
@@ -29,143 +28,120 @@ type Play struct {
 
 type Page struct {
 	Title      string
-	Components []Component
+	Components []*Component
 }
 
-type Component interface {
-	Editor() (name string, editor fyne.CanvasObject)
-	Upload(dirPath string) error
+type ComponentType string
+
+const (
+	RichText ComponentType = "RichText"
+	Image    ComponentType = "Image"
+	Gallery  ComponentType = "Gallery"
+)
+
+var componentTypes = []ComponentType{RichText, Image, Gallery}
+
+type Component struct {
+	Type    ComponentType
+	Content string       `json:",omitempty,omitzero"`
+	Path    string       `json:",omitempty,omitzero"`
+	Images  []*Component `json:",omitempty,omitzero"`
 }
 
-func marshal[T Component](c T) ([]byte, error) {
-	ty := reflect.TypeOf(c).Elem()
-
-
-
-	return json.Marshal(&struct {
-		Type string
-		*T
-	}{
-		ty.Name(),
-		(*Alias)(t),
-	})
-}
-
-type RichText struct {
-	Content string
-}
-
-func (t *RichText) Editor() (name string, editor fyne.CanvasObject) {
-	entry := widget.NewMultiLineEntry()
-	entry.Text = t.Content
-
-	entry.OnChanged = func(s string) {
-		t.Content = s
+func NewComponent(compType ComponentType) *Component {
+	component := &Component{Type: compType}
+	switch compType {
+	case RichText:
+		component.Content = ""
+	case Image:
+		component.Path = ""
+		component.Content = ""
+	case Gallery:
+		component.Images = []*Component{}
 	}
-
-	return "Rich Text", entry
+	return component
 }
-func (t *RichText) Upload(dirPath string) error {
-	return nil
-}
-func (t *RichText) MarshalJSON() ([]byte, error) {
-	type Alias RichText
+func (component *Component) Editor() (title string, editor fyne.CanvasObject) {
+	switch component.Type {
+	case RichText:
+		entry := widget.NewMultiLineEntry()
+		entry.Text = component.Content
 
-	ty := reflect.TypeOf(t).Elem()
+		entry.OnChanged = func(s string) {
+			component.Content = s
+		}
+		return "Rich Text", entry
+	case Image:
+		button := widget.NewButton("Select Image...", func() {
+			file, err := zenity.SelectFile(
+				zenity.FileFilters{
+					{
+						Name:     "Images",
+						Patterns: []string{"*.png", "*.jpg"},
+						CaseFold: true,
+					},
+					{
+						Name:     "All Files",
+						Patterns: []string{"*"},
+						CaseFold: true,
+					},
+				})
 
-	return json.Marshal(&struct {
-		Title string
-		*Alias
-	}{
-		ty.Name(),
-		(*Alias)(t)})
-}
+			if err != nil {
+				// TODO
+				return
+			}
 
-type Image struct {
-	Path        string
-	Description string
-}
+			component.Path = file
+		})
 
-func (i *Image) Editor() (name string, editor fyne.CanvasObject) {
-	button := widget.NewButton("Select Image...", func() {
-		file, err := zenity.SelectFile(
-			zenity.FileFilters{
-				{
-					Name:     "Images",
-					Patterns: []string{"*.png", "*.jpg"},
-					CaseFold: true,
-				},
-				{
-					Name:     "All Files",
-					Patterns: []string{"*"},
-					CaseFold: true,
-				},
-			})
+		description := widget.NewMultiLineEntry()
+		description.Text = component.Content
+		description.PlaceHolder = "Description"
 
-		if err != nil {
-			// TODO
-			return
+		description.OnChanged = func(s string) {
+			component.Content = s
 		}
 
-		i.Path = file
-	})
+		return string(component.Type), container.NewVBox(button, description)
 
-	description := widget.NewMultiLineEntry()
-	description.Text = i.Description
-	description.PlaceHolder = "Description"
+	case Gallery:
+		galleryForm := widget.NewForm()
+		button := widget.NewButton("Add Image...", func() {
+			image := &Component{Type: Image}
+			galleryForm.Append(image.Editor())
+			component.Images = append(component.Images, image)
+		})
 
-	description.OnChanged = func(s string) {
-		i.Description = s
+		galleryForm.Append("", button)
+
+		return string(component.Type), galleryForm
 	}
-
-	return "Image", container.NewVBox(button, description)
+	return "", nil // TODO what to do on unknown component type?
 }
-func (i *Image) Upload(dirPath string) error {
-	file, err := os.ReadFile(i.Path)
-	if err != nil {
-		return err
-	}
+func (component *Component) Upload(dirPath string) error {
+	switch component.Type {
+	case Image:
+		file, err := os.ReadFile(component.Path)
+		if err != nil {
+			return err
+		}
 
-	i.Path = NewMediaPath(i.Path)
+		component.Path = NewMediaPath(component.Path)
 
-	err = os.WriteFile(path.Join(dirPath, i.Path), file, 0755)
-	if err != nil {
-		return err
+		err = os.WriteFile(path.Join(dirPath, component.Path), file, 0755)
+		if err != nil {
+			return err
+		}
+	case Gallery:
+		for _, i := range component.Images {
+			if err := i.Upload(dirPath); err != nil {
+				return err
+			}
+		}
 	}
 
 	return nil
-}
-
-type Gallery struct {
-	Images []*Image
-}
-
-func (g *Gallery) Editor() (name string, editor fyne.CanvasObject) {
-	galleryForm := widget.NewForm()
-
-	button := widget.NewButton("Add Image...", func() {
-		image := &Image{}
-		galleryForm.Append(image.Editor())
-		g.Images = append(g.Images, image)
-	})
-
-	galleryForm.Append("", button)
-
-	return "Gallery", galleryForm
-}
-func (g *Gallery) Upload(dirPath string) error {
-	var err error
-	for _, i := range g.Images {
-		err = i.Upload(dirPath)
-	}
-
-	return err
-}
-
-var contentTypes = []reflect.Type{
-	reflect.TypeFor[RichText](),
-	reflect.TypeFor[Image](),
-	reflect.TypeFor[Gallery](),
 }
 
 func uploadFrontendFiles(entries []fs.DirEntry, dirPath string) error {
@@ -268,18 +244,13 @@ func createEditor(play Play) *widget.Form {
 
 		buttonList := []fyne.CanvasObject{}
 
-		for _, contentType := range contentTypes {
-			newValue := reflect.New(contentType)
+		for _, compType := range componentTypes {
+			newValue := NewComponent(compType)
+			name, _ := newValue.Editor()
 
-			value, ok := reflect.TypeAssert[Component](newValue)
-			if !ok {
-				continue
-			}
-
-			name, _ := value.Editor()
 			buttonList = append(buttonList, widget.NewButton(name, func() {
-				_, editor := value.Editor()
-				page.Components = append(page.Components, value)
+				_, editor := newValue.Editor()
+				page.Components = append(page.Components, newValue)
 				pageForm.Append(name, editor)
 			}))
 		}

@@ -8,10 +8,12 @@ import (
 	"log"
 	"os"
 	"path"
+	"path/filepath"
 	"strings"
 	"uuid"
 
 	"fyne.io/fyne/v2"
+	"fyne.io/fyne/v2/canvas"
 	"fyne.io/fyne/v2/container"
 	"fyne.io/fyne/v2/layout"
 	"fyne.io/fyne/v2/widget"
@@ -62,7 +64,7 @@ func NewComponent(compType ComponentType) *Component {
 	}
 	return component
 }
-func (component *Component) Editor() (title string, editor fyne.CanvasObject) {
+func (component *Component) Editor(dirPath string) (title string, editor fyne.CanvasObject) {
 	switch component.Type {
 	case RichText:
 		entry := widget.NewMultiLineEntry()
@@ -74,6 +76,27 @@ func (component *Component) Editor() (title string, editor fyne.CanvasObject) {
 		return "Rich Text", entry
 	case Image:
 		button := widget.NewButton("Select Image...", func() {})
+		preview := canvas.NewImageFromFile(component.Path)
+		preview.FillMode = canvas.ImageFillContain
+		preview.SetMinSize(fyne.NewSize(96, 72))
+		if component.Path == "" {
+			preview.Hide()
+		} else {
+			if !filepath.IsAbs(component.Path) {
+				preview.File = filepath.Join(dirPath, component.Path)
+			}
+			button.SetText(filepath.Base(component.Path))
+		}
+
+		description := widget.NewMultiLineEntry()
+		description.Text = component.Content
+		description.PlaceHolder = "Description"
+
+		description.OnChanged = func(s string) {
+			component.Content = s
+		}
+
+		imageEditor := container.NewVBox(container.NewHBox(preview, button), description)
 		button.OnTapped = func() {
 			file, err := zenity.SelectFile(
 				zenity.FileFilters{
@@ -95,35 +118,26 @@ func (component *Component) Editor() (title string, editor fyne.CanvasObject) {
 			}
 
 			component.Path = file
-			button.Text = file
+			preview.File = file
+			preview.Show()
+			button.SetText(filepath.Base(file))
+			imageEditor.Refresh()
 		}
 
-		if component.Path != "" {
-			button.Text = component.Path
-		}
-
-		description := widget.NewMultiLineEntry()
-		description.Text = component.Content
-		description.PlaceHolder = "Description"
-
-		description.OnChanged = func(s string) {
-			component.Content = s
-		}
-
-		return string(component.Type), container.NewVBox(button, description)
+		return string(component.Type), imageEditor
 
 	case Gallery:
 		galleryForm := widget.NewForm()
 		button := widget.NewButton("Add Image...", func() {
 			image := &Component{Type: Image}
-			galleryForm.Append(image.Editor())
+			galleryForm.Append(image.Editor(dirPath))
 			component.Images = append(component.Images, image)
 		})
 
 		galleryForm.Append("", button)
 
 		for _, i := range component.Images {
-			galleryForm.Append(i.Editor())
+			galleryForm.Append(i.Editor(dirPath))
 		}
 
 		return string(component.Type), galleryForm
@@ -238,6 +252,7 @@ func createEditor(play Play) fyne.CanvasObject {
 
 	form := widget.NewForm()
 	wrapper := container.NewVScroll(container.NewPadded(form))
+	dirPath := path.Join("plays", play.Title)
 
 	createTitleEntry(form, play.Title, func(s string) {
 		play.Title = s
@@ -255,18 +270,18 @@ func createEditor(play Play) fyne.CanvasObject {
 		form.Append("", spacer)
 
 		for _, component := range page.Components {
-			pageForm.Append(component.Editor())
+			pageForm.Append(component.Editor(dirPath))
 		}
 
 		buttonList := []fyne.CanvasObject{}
 
 		for _, compType := range componentTypes {
-			name, _ := NewComponent(compType).Editor()
+			name, _ := NewComponent(compType).Editor(dirPath)
 
 			buttonList = append(buttonList, widget.NewButton(name, func() {
 				newValue := NewComponent(compType)
 				page.Components = append(page.Components, newValue)
-				pageForm.Append(newValue.Editor())
+				pageForm.Append(newValue.Editor(dirPath))
 			}))
 		}
 

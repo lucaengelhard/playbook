@@ -9,6 +9,7 @@ import (
 	"os"
 	"path"
 	"path/filepath"
+	"slices"
 	"strings"
 	"uuid"
 
@@ -144,29 +145,44 @@ func (component *Component) Editor(dirPath string) (title string, editor fyne.Ca
 	}
 	return "", nil // TODO what to do on unknown component type?
 }
-func (component *Component) Upload(dirPath string) error {
+func (component Component) Upload(sourceDir, dirPath string) (*Component, error) {
 	switch component.Type {
 	case Image:
-		file, err := os.ReadFile(component.Path)
+		if component.Path == "" {
+			return nil, errors.New("Select an image before saving")
+		}
+		sourcePath := component.Path
+		savedImage := !filepath.IsAbs(sourcePath)
+		if savedImage {
+			sourcePath = filepath.Join(sourceDir, sourcePath)
+		}
+
+		file, err := os.ReadFile(sourcePath)
 		if err != nil {
-			return err
+			return nil, err
+		}
+		if savedImage && sourceDir == dirPath {
+			return &component, nil
 		}
 
 		component.Path = NewMediaPath(component.Path)
 
 		err = os.WriteFile(path.Join(dirPath, component.Path), file, 0755)
 		if err != nil {
-			return err
+			return nil, err
 		}
 	case Gallery:
-		for _, i := range component.Images {
-			if err := i.Upload(dirPath); err != nil {
-				return err
+		component.Images = slices.Clone(component.Images)
+		for i, image := range component.Images {
+			uploaded, err := image.Upload(sourceDir, dirPath)
+			if err != nil {
+				return nil, err
 			}
+			component.Images[i] = uploaded
 		}
 	}
 
-	return nil
+	return &component, nil
 }
 
 func uploadFrontendFiles(entries []fs.DirEntry, dirPath string) error {
@@ -191,7 +207,7 @@ func uploadFrontendFiles(entries []fs.DirEntry, dirPath string) error {
 	return nil
 }
 
-func Scaffold(play Play) error {
+func Scaffold(play Play, sourceDir string) error {
 	if play.Title == "" {
 		return errors.New("Cannot upload play with empty title :(")
 	}
@@ -209,10 +225,18 @@ func Scaffold(play Play) error {
 		return err
 	}
 
-	for _, p := range play.Pages {
-		for _, c := range p.Components {
-			c.Upload(dirPath)
+	play.Pages = slices.Clone(play.Pages)
+	for i, p := range play.Pages {
+		page := *p
+		page.Components = slices.Clone(p.Components)
+		for j, c := range page.Components {
+			uploaded, err := c.Upload(sourceDir, dirPath)
+			if err != nil {
+				return err
+			}
+			page.Components[j] = uploaded
 		}
+		play.Pages[i] = &page
 	}
 
 	content, err := json.Marshal(play)
@@ -224,7 +248,7 @@ func Scaffold(play Play) error {
 }
 
 func NewMediaPath(p string) string {
-	name := path.Base(p)
+	name := filepath.Base(p)
 	return path.Join("media", uuid.New().String()+"_"+name)
 }
 
@@ -299,7 +323,7 @@ func createEditor(play Play) fyne.CanvasObject {
 	}))
 
 	form.OnSubmit = func() {
-		err := Scaffold(play)
+		err := Scaffold(play, dirPath)
 		if err != nil {
 			log.Println(err)
 		}

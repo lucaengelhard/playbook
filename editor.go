@@ -16,6 +16,7 @@ import (
 	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/canvas"
 	"fyne.io/fyne/v2/container"
+	"fyne.io/fyne/v2/dialog"
 	"fyne.io/fyne/v2/layout"
 	"fyne.io/fyne/v2/widget"
 	"github.com/ncruces/zenity"
@@ -272,7 +273,7 @@ func createTitleEntry(form *widget.Form, text string, onChanged func(s string)) 
 	form.Append("Title", titleEntry)
 }
 
-func createEditor(play Play) fyne.CanvasObject {
+func createEditor(w fyne.Window, play Play) fyne.CanvasObject {
 
 	form := widget.NewForm()
 	wrapper := container.NewVScroll(container.NewPadded(form))
@@ -325,9 +326,11 @@ func createEditor(play Play) fyne.CanvasObject {
 	form.OnSubmit = func() {
 		err := Scaffold(play, dirPath)
 		if err != nil {
-			log.Println(err)
+			dialog.ShowError(err, w)
+			return
 		}
 		update()
+		dialog.ShowInformation("Saved", "Play saved successfully.", w)
 	}
 
 	return wrapper

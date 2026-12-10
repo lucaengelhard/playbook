@@ -18,58 +18,187 @@
                 margin: 0;
                 background: #2b0e17;
                 color: #fff7f2;
-                font-family: Georgia, "Times New Roman", serif;
+                font-family: system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif;
                 font-size: 1.125rem;
                 line-height: 1.6;
             }
 
             main {
-                max-width: 37.5rem;
+                max-width: 42rem;
                 min-height: 100vh;
                 min-height: 100svh;
                 margin: 0 auto;
-                padding: 1.5rem 1.25rem;
-                padding-bottom: calc(1.5rem + var(--menuehoehe, 0px));
+                padding: 1.5rem 1.25rem 3rem;
                 background: #451725;
                 overflow-wrap: anywhere;
             }
 
             h1,
             h2 {
-                line-height: 1.25;
-                text-align: center;
+                margin: 0;
+                color: #fff7f2;
+                font-family: Georgia, "Times New Roman", serif;
                 font-weight: 400;
+                line-height: 1.2;
             }
 
-            h1 {
-                margin: 1rem 0 1.5rem;
-                font-size: 2rem;
+            /* einfacher zeilenumbruch im text bleibt erhalten */
+            p {
+                margin: 0 0 1rem;
+                white-space: pre-line;
             }
 
-            h2 {
-                margin-top: 1.75rem;
-                font-size: 1.5rem;
+            a {
+                color: inherit;
+            }
+
+            button {
+                font: inherit;
+                cursor: pointer;
+            }
+
+            a:focus-visible,
+            button:focus-visible {
+                outline: 3px solid #f4ce85;
+                outline-offset: 3px;
+            }
+
+            /* überschriften bekommen per js den fokus, da braucht es keinen rahmen */
+            [tabindex="-1"]:focus {
+                outline: none;
+            }
+
+            /* großer titel: umriss-schrift mit doppelter linie drunter */
+            .umrandet {
+                width: fit-content;
+                max-width: 100%;
+                margin: 1.5rem auto 2.5rem;
+                font-size: clamp(2.75rem, 13vw, 5rem);
+                text-align: center;
+                hyphens: auto;
+            }
+
+            .umrandet::after {
+                content: "";
+                display: block;
+                height: 0.12em;
+                margin-top: 0.1em;
+                border: 2px solid #fff7f2;
+                border-radius: 999px;
+            }
+
+            #kapiteltitel {
+                font-size: clamp(2.25rem, 10vw, 3.75rem);
+            }
+
+            /* zurück-link oben links auf den inhaltsseiten */
+            .zurueck {
+                display: inline-flex;
+                align-items: center;
+                gap: 0.75rem;
+                min-height: 2.75rem;
+                color: #fff7f2;
+                font-family: Georgia, "Times New Roman", serif;
+                font-size: 1.75rem;
+                letter-spacing: 0.04em;
+                text-decoration: none;
+                text-transform: uppercase;
+            }
+
+            .zurueck svg {
+                flex: none;
+                width: 2rem;
+                height: 2rem;
+                fill: none;
+                stroke: currentColor;
+                stroke-width: 1.5;
+            }
+
+            .zurueck-text::after {
+                content: "";
+                display: block;
+                height: 0.3em;
+                border: 1.5px solid #fff7f2;
+                border-radius: 999px;
+            }
+
+            /* umriss nur wenn der browser das kann, sonst normale helle schrift */
+            @supports (-webkit-text-stroke: 1px #fff7f2) {
+                .umrandet,
+                .zurueck-text {
+                    color: transparent;
+                    -webkit-text-stroke: 1.5px #fff7f2;
+                }
+
+                /* kleine schrift braucht einen dünneren umriss */
+                .zurueck-text {
+                    -webkit-text-stroke-width: 1px;
+                }
+            }
+
+            /* karten auf der startseite (eine pro seite aus dem json) */
+            .karte {
+                margin-bottom: 1.25rem;
+                padding: 1.25rem 1.5rem 1.5rem;
+                border: 2px solid #84515f;
+            }
+
+            .karte h2 {
+                font-size: clamp(1.75rem, 7vw, 2.25rem);
+            }
+
+            .karte-inhalt {
+                margin-top: 0.75rem;
+            }
+
+            .karte-inhalt > :last-child {
+                margin-bottom: 0;
+            }
+
+            .mehr-anzeigen {
+                display: inline-block;
+                padding: 0.25rem 0;
+                color: #d8a6b2;
+                font-weight: 600;
+                text-decoration-thickness: 2px;
+                text-underline-offset: 0.2em;
+            }
+
+            .mehr-anzeigen:hover {
+                color: #f0d9df;
             }
 
             img {
                 display: block;
                 width: 100%;
                 height: auto;
-                margin: 1.5rem 0;
             }
 
             figure {
-                margin: 1.5rem 0;
+                margin: 0 0 1.25rem;
             }
 
             figure img {
-                margin: 0 0 0.5rem;
+                border-radius: 1.75rem;
             }
 
             figcaption {
-                font-size: 1rem;
-                line-height: 1.6;
+                margin-top: 0.75rem;
                 color: #e6ccd2;
+                white-space: pre-line;
+            }
+
+            /* vorschau einer galerie: zwei kleine bilder nebeneinander */
+            .vorschau-raster {
+                display: grid;
+                grid-template-columns: 1fr 1fr;
+                gap: 1rem;
+                margin-bottom: 1rem;
+            }
+
+            .vorschau-raster img {
+                aspect-ratio: 16 / 9;
+                object-fit: cover;
             }
 
             /* galerie: ein bild pro breite, wischen zum nächsten */
@@ -109,8 +238,9 @@
                 display: grid;
                 place-items: center;
                 width: 2.75rem;
-                min-height: 2.75rem;
+                height: 2.75rem;
                 padding: 0;
+                border: 1px solid #d8a6b2;
                 border-radius: 50%;
                 background: #2b0e17;
                 color: #fff7f2;
@@ -118,8 +248,8 @@
                 line-height: 1;
             }
 
-            .galerie-pfeil.links { left: 0.5rem; }
-            .galerie-pfeil.rechts { right: 0.5rem; }
+            .galerie-pfeil.links { left: 0.75rem; }
+            .galerie-pfeil.rechts { right: 0.75rem; }
             .galerie-pfeil:hover { background: #451725; }
             .galerie-pfeil:disabled { opacity: 0.35; cursor: default; }
 
@@ -131,7 +261,6 @@
                 background: #36121e;
             }
 
-            .galerie-text p:first-child { margin-top: 0; }
             .galerie-text p:last-child { margin-bottom: 0; }
 
             .galerie-punkte {
@@ -164,81 +293,41 @@
                 white-space: nowrap;
             }
 
-            button {
+            /* erste seite: ticket + animation */
+            .einstieg {
+                min-height: calc(100vh - 4.5rem);
+                min-height: calc(100svh - 4.5rem);
+                display: flex;
+                flex-direction: column;
+                gap: 1.5rem;
+            }
+
+            .platzhalter {
+                display: grid;
+                place-items: center;
                 width: 100%;
+                max-width: 20rem;
+                min-height: 10rem;
+                margin: 0 auto;
+                border: 2px dashed #d8a6b2;
+                font-family: Georgia, "Times New Roman", serif;
+                font-size: 1.5rem;
+            }
+
+            .weiter {
+                display: block;
+                margin-top: auto;
                 min-height: 3.25rem;
                 padding: 0.75rem 1rem;
                 border: 1px solid #d8a6b2;
                 border-radius: 0.25rem;
                 background: #f0d9df;
                 color: #36121e;
-                font: inherit;
-                text-align: left;
-                cursor: pointer;
+                text-decoration: none;
             }
 
-            button:hover {
+            .weiter:hover {
                 background: #dfbbc6;
-            }
-
-            button:focus-visible {
-                outline: 3px solid #f4ce85;
-                outline-offset: 3px;
-            }
-
-            .einstieg {
-                min-height: calc(100vh - 3rem);
-                min-height: calc(100svh - 3rem);
-                display: flex;
-                flex-direction: column;
-                gap: 1rem;
-            }
-
-            .weiter {
-                margin-top: auto;
-            }
-
-            .ticket-platzhalter {
-                display: grid;
-                place-items: center;
-                width: 100%;
-                max-width: 20rem;
-                min-height: 12rem;
-                margin: 2rem auto;
-                border: 2px dashed #d8a6b2;
-                font-size: 1.5rem;
-            }
-
-            /* menü unten fest */
-            .menueleiste {
-                position: fixed;
-                bottom: 0;
-                left: 50%;
-                transform: translateX(-50%);
-                width: 100%;
-                max-width: 37.5rem;
-                display: flex;
-                flex-wrap: wrap;
-                gap: 0.5rem;
-                padding: 0.75rem 1rem;
-                padding-bottom: max(0.75rem, env(safe-area-inset-bottom));
-                background: #451725;
-                border-top: 1px solid #84515f;
-                z-index: 1;
-            }
-
-            .menueleiste button {
-                flex: 1 1 6rem;
-                width: auto;
-                min-width: 0;
-                font-size: 1rem;
-                text-align: center;
-                overflow-wrap: anywhere;
-            }
-
-            .menueleiste button[aria-current="page"] {
-                background: #d6a9b7;
-                box-shadow: inset 0 0 0 2px #36121e;
             }
 
             /* alle seiten sind in einer html, wird nur ein/ausgeblendet */
@@ -249,36 +338,33 @@
     </head>
     <body>
         <main>
-            <!-- ticket + erklärung sind fest drin, nicht aus dem json -->
+            <!-- erste seite ist fest drin, nicht aus dem json -->
             <section id="ticketseite" class="einstieg">
-                <h1 tabindex="-1">LTT<br />Playbook</h1>
-                <div class="ticket-platzhalter">Ticket</div>
-                <button id="ticket-weiter" class="weiter" type="button">Weiter</button>
-            </section>
-
-            <section id="erklaerungsseite" class="einstieg" hidden>
-                <h1 tabindex="-1">Erklärung</h1>
-                <!-- TODO: richtigen erklärungstext einfügen -->
-                <p>Hier ist dann die Erklärung.</p>
-                <button id="erklaerung-weiter" class="weiter" type="button">Zum Programmheft</button>
+                <h1 class="umrandet" tabindex="-1">LTT<br />Playbook</h1>
+                <div class="platzhalter">Ticket</div>
+                <!-- TODO: hier kommt die animation rein -->
+                <div class="platzhalter">Animation</div>
+                <a class="weiter" href="#start">Zum Programmheft</a>
             </section>
 
             <section id="startseite" hidden>
-                <h1 id="stuecktitel" tabindex="-1">Programmheft</h1>
+                <h1 id="stuecktitel" class="umrandet" tabindex="-1">Programmheft</h1>
                 <p id="status" role="status">Programmheft wird geladen …</p>
-                <div id="heftdaten" hidden>
-                    <div id="titelbild"></div>
-                    <div id="einleitung"></div>
-                </div>
+                <!-- für jede seite aus dem json kommt hier eine karte rein -->
+                <div id="karten"></div>
             </section>
 
             <section id="inhaltsseite" hidden>
-                <h1 id="kapiteltitel" tabindex="-1"></h1>
+                <a class="zurueck" href="#start">
+                    <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+                        <path d="M12 4 4 12l8 8M20 4l-8 8 8 8" />
+                    </svg>
+                    <span class="zurueck-text"><span class="nur-screenreader">Zurück zur </span>Startseite</span>
+                </a>
+                <h1 id="kapiteltitel" class="umrandet" tabindex="-1"></h1>
                 <div id="kapitelinhalt"></div>
             </section>
         </main>
-
-        <nav id="menue-liste" class="menueleiste" aria-label="Programmheft" hidden></nav>
 
         <script type="module" src="./programmheft.js"></script>
     </body>

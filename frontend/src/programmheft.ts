@@ -1,10 +1,4 @@
-import type { Play } from "./types";
-
-// extra felder die nur das frontend braucht (types.gen.ts nicht anfassen!)
-type Programmheft = Play & {
-    Bildunterschriften?: Record<string, string>;
-    GalleryTexts?: string[];
-};
+import type { Component, Page, Play } from "./types";
 
 function holeElement(id: string): HTMLElement {
     const element = document.getElementById(id);
@@ -15,31 +9,25 @@ function holeElement(id: string): HTMLElement {
 }
 
 const ticketseite = holeElement("ticketseite");
-const erklaerungsseite = holeElement("erklaerungsseite");
 const startseite = holeElement("startseite");
-const menueleiste = holeElement("menue-liste");
 const inhaltsseite = holeElement("inhaltsseite");
 const ladestatus = holeElement("status");
+const karten = holeElement("karten");
+
+let seiten: Page[] = [];
 let heftGeladen = false;
+// nummer der zuletzt geöffneten seite, damit man beim zurückgehen wieder bei der karte landet
+let zuletztGeoeffnet = 0;
 
-// höhe vom menü als css variable setzen, damit unten nix verdeckt wird
-function setzeMenueHoehe(): void {
-    const hoehe = menueleiste.offsetHeight;
-    document.documentElement.style.setProperty("--menuehoehe", hoehe + "px");
-}
-window.addEventListener("resize", setzeMenueHoehe);
-
-function zeigeAnsicht(ansicht: HTMLElement): void {
+function zeigeAnsicht(ansicht: HTMLElement, fokus?: HTMLElement | null): void {
     ticketseite.hidden = true;
-    erklaerungsseite.hidden = true;
     startseite.hidden = true;
     inhaltsseite.hidden = true;
     ansicht.hidden = false;
-    // menü nur auf startseite + inhaltsseite
-    menueleiste.hidden = !heftGeladen || (ansicht !== startseite && ansicht !== inhaltsseite);
-    setzeMenueHoehe();
-    if (ansicht === startseite) {
-        markiereMenuepunkt("Startseite");
+    if (fokus) {
+        fokus.focus({ preventScroll: true });
+        fokus.scrollIntoView({ block: "center" });
+        return;
     }
     const ueberschrift = ansicht.querySelector("h1");
     if (ueberschrift) {
@@ -51,45 +39,70 @@ function zeigeAnsicht(ansicht: HTMLElement): void {
 function erstelleBild(pfad: string): HTMLImageElement {
     const bild = document.createElement("img");
     bild.src = pfad;
-    // TODO: alt texte fehlen noch im json
+    // TODO: eigener alt text fehlt noch im json (die beschreibung steht als text beim bild)
     bild.alt = "";
     return bild;
 }
 
-// text in absätze aufteilen (leerzeile = neuer absatz)
+// text in absätze aufteilen (leerzeile = neuer absatz), leere absätze fliegen raus
+function teileAbsaetze(text: string): string[] {
+    return text
+        .split(/\r?\n\s*\r?\n/)
+        .map((absatz) => absatz.trim())
+        .filter((absatz) => absatz !== "");
+}
+
 function fuelleText(text: string, inhalt: HTMLElement): void {
     inhalt.replaceChildren();
-
-    const absaetze = text.split(/\r?\n\s*\r?\n/);
-    for (const absatz of absaetze) {
-        if (!absatz.trim()) {
-            continue;
-        }
+    for (const absatz of teileAbsaetze(text)) {
         const p = document.createElement("p");
         p.textContent = absatz;
         inhalt.appendChild(p);
     }
-    if (inhalt.childElementCount === 0) {
-        inhalt.textContent = "Zu diesem Stück ist noch kein Text vorhanden.";
-    }
 }
 
-function zeigeText(heft: Play): void {
-    holeElement("kapiteltitel").textContent = "Über das Stück";
-    fuelleText(heft.Content, holeElement("kapitelinhalt"));
-    zeigeAnsicht(inhaltsseite);
+// einzelnes bild, die beschreibung (Content) kommt als bildunterschrift drunter
+function erstelleAbbildung(bild: Component): HTMLElement {
+    const abbildung = document.createElement("figure");
+    abbildung.appendChild(erstelleBild(bild.Path || ""));
+    const beschreibung = (bild.Content || "").trim();
+    if (beschreibung) {
+        const unterschrift = document.createElement("figcaption");
+        unterschrift.textContent = beschreibung;
+        abbildung.appendChild(unterschrift);
+    }
+    return abbildung;
 }
 
-function zeigeGalerie(bilder: string[], unterschriften?: Record<string, string>, texte?: string[]): void {
-    if (!unterschriften) {
-        unterschriften = {};
+// nur bilder die auch einen pfad haben
+function galerieBilder(galerie: Component): Component[] {
+    return (galerie.Images || []).filter((bild) => !!bild.Path && bild.Path.trim() !== "");
+}
+
+// leere komponenten (z.b. bild ohne pfad) werden gar nicht angezeigt
+function hatInhalt(komponente: Component): boolean {
+    if (komponente.Type === "RichText") {
+        return teileAbsaetze(komponente.Content || "").length > 0;
     }
-    if (!texte) {
-        texte = [];
+    if (komponente.Type === "Image") {
+        return !!komponente.Path && komponente.Path.trim() !== "";
     }
-    holeElement("kapiteltitel").textContent = "Bilder";
-    const inhalt = holeElement("kapitelinhalt");
-    inhalt.replaceChildren();
+    if (komponente.Type === "Gallery") {
+        return galerieBilder(komponente).length > 0;
+    }
+    console.warn("Unbekannter Komponententyp:", komponente.Type);
+    return false;
+}
+
+function sichtbareKomponenten(seite: Page): Component[] {
+    return (seite.Components || []).filter(hatInhalt);
+}
+
+function erstelleGalerie(eintraege: Component[]): HTMLElement {
+    const bilder = eintraege.map((bild) => bild.Path || "");
+    const bildTexte = eintraege.map((bild) => (bild.Content || "").trim());
+
+    const block = document.createElement("div");
 
     const galerie = document.createElement("div");
     galerie.className = "galerie";
@@ -101,11 +114,6 @@ function zeigeGalerie(bilder: string[], unterschriften?: Record<string, string>,
         bild.loading = "lazy";
         const abbildung = document.createElement("figure");
         abbildung.appendChild(bild);
-        if (unterschriften[pfad]) {
-            const unterschrift = document.createElement("figcaption");
-            unterschrift.textContent = unterschriften[pfad];
-            abbildung.appendChild(unterschrift);
-        }
         galerie.appendChild(abbildung);
     }
 
@@ -127,19 +135,7 @@ function zeigeGalerie(bilder: string[], unterschriften?: Record<string, string>,
     zurueck.hidden = bilder.length < 2;
     weiter.hidden = bilder.length < 2;
 
-    // wenn ein bild keinen text hat, bleibt der vom vorherigen bild stehen
-    let lastText = "";
-    const bildTexte = bilder.map((_, index) => {
-        let text = "";
-        if (texte[index]) {
-            text = texte[index].trim();
-        }
-        if (text) {
-            lastText = text;
-        }
-        return lastText;
-    });
-
+    // beschreibung vom aktuellen bild steht unter den punkten
     const textfeld = document.createElement("section");
     textfeld.className = "galerie-text";
     textfeld.setAttribute("aria-label", "Text zum Bild");
@@ -208,34 +204,148 @@ function zeigeGalerie(bilder: string[], unterschriften?: Record<string, string>,
     }, { passive: true });
 
     rahmen.append(galerie, zurueck, weiter);
-    inhalt.append(rahmen, punkte, position, textfeld);
+    block.append(rahmen, punkte, position, textfeld);
     updateAnzeige();
+    return block;
+}
+
+// komponente für die ganze seite (nach "mehr anzeigen")
+function erstelleKomponente(komponente: Component): HTMLElement {
+    if (komponente.Type === "RichText") {
+        const text = document.createElement("div");
+        fuelleText(komponente.Content || "", text);
+        return text;
+    }
+    if (komponente.Type === "Image") {
+        return erstelleAbbildung(komponente);
+    }
+    return erstelleGalerie(galerieBilder(komponente));
+}
+
+// vorschau auf der karte: nur die erste komponente, vom text nur der erste absatz,
+// von der galerie das erste bild groß und zwei kleine.
+// gibt zurück ob etwas weggelassen wurde (dann kommt "mehr anzeigen")
+function fuelleVorschau(seite: Page, inhalt: HTMLElement): boolean {
+    const komponenten = sichtbareKomponenten(seite);
+    const erste = komponenten[0];
+    if (!erste) {
+        const hinweis = document.createElement("p");
+        hinweis.textContent = "Hier gibt es noch keinen Inhalt.";
+        inhalt.appendChild(hinweis);
+        return false;
+    }
+    let gekuerzt = komponenten.length > 1;
+
+    if (erste.Type === "RichText") {
+        const absaetze = teileAbsaetze(erste.Content || "");
+        const p = document.createElement("p");
+        p.textContent = absaetze[0];
+        inhalt.appendChild(p);
+        if (absaetze.length > 1) {
+            gekuerzt = true;
+        }
+    } else if (erste.Type === "Image") {
+        inhalt.appendChild(erstelleAbbildung(erste));
+    } else {
+        const bilder = galerieBilder(erste);
+        inhalt.appendChild(erstelleAbbildung(bilder[0]));
+        const kleineBilder = bilder.slice(1, 3);
+        if (kleineBilder.length > 0) {
+            const raster = document.createElement("div");
+            raster.className = "vorschau-raster";
+            for (const bild of kleineBilder) {
+                raster.appendChild(erstelleBild(bild.Path || ""));
+            }
+            inhalt.appendChild(raster);
+        }
+        // die ganze galerie (mit allen texten) gibt es nur auf der eigenen seite
+        if (bilder.length > 1) {
+            gekuerzt = true;
+        }
+    }
+    return gekuerzt;
+}
+
+// falls eine seite keinen titel hat
+function seitenTitel(seite: Page, nummer: number): string {
+    if (seite.Title && seite.Title.trim()) {
+        return seite.Title.trim();
+    }
+    return "Seite " + nummer;
+}
+
+function erstelleKarte(seite: Page, nummer: number): HTMLElement {
+    const titel = seitenTitel(seite, nummer);
+    const karte = document.createElement("section");
+    karte.className = "karte";
+
+    const ueberschrift = document.createElement("h2");
+    ueberschrift.textContent = titel;
+
+    const inhalt = document.createElement("div");
+    inhalt.className = "karte-inhalt";
+
+    if (fuelleVorschau(seite, inhalt)) {
+        const mehr = document.createElement("a");
+        mehr.className = "mehr-anzeigen";
+        mehr.id = "mehr-" + nummer;
+        mehr.href = "#seite-" + nummer;
+        mehr.textContent = "Mehr anzeigen";
+        // für screenreader dazusagen wovon, sonst heißen alle links gleich
+        const wovon = document.createElement("span");
+        wovon.className = "nur-screenreader";
+        wovon.textContent = ": " + titel;
+        mehr.appendChild(wovon);
+        inhalt.appendChild(mehr);
+    }
+
+    karte.append(ueberschrift, inhalt);
+    return karte;
+}
+
+function zeigeSeite(nummer: number): void {
+    const seite = seiten[nummer - 1];
+    holeElement("kapiteltitel").textContent = seitenTitel(seite, nummer);
+    const inhalt = holeElement("kapitelinhalt");
+    inhalt.replaceChildren();
+    for (const komponente of sichtbareKomponenten(seite)) {
+        inhalt.appendChild(erstelleKomponente(komponente));
+    }
+    if (inhalt.childElementCount === 0) {
+        inhalt.textContent = "Auf dieser Seite gibt es noch keinen Inhalt.";
+    }
+    zuletztGeoeffnet = nummer;
     zeigeAnsicht(inhaltsseite);
 }
 
-function markiereMenuepunkt(text: string): void {
-    for (const knopf of menueleiste.querySelectorAll("button")) {
-        if (knopf.textContent === text) {
-            knopf.setAttribute("aria-current", "page");
-        } else {
-            knopf.removeAttribute("aria-current");
+// welche ansicht gezeigt wird steht in der adresse (#start, #seite-2, ...),
+// so geht auch der zurück-knopf vom browser bzw. handy
+function zeigeAusAdresse(): void {
+    const adresse = location.hash;
+    if (heftGeladen && adresse.startsWith("#seite-")) {
+        const nummer = Number(adresse.slice("#seite-".length));
+        if (seiten[nummer - 1]) {
+            zeigeSeite(nummer);
+            return;
         }
     }
+    if (adresse === "#start" || adresse.startsWith("#seite-")) {
+        // zurück zur karte, von der man gekommen ist
+        let fokus: HTMLElement | null = null;
+        if (zuletztGeoeffnet) {
+            fokus = document.getElementById("mehr-" + zuletztGeoeffnet);
+        }
+        zuletztGeoeffnet = 0;
+        zeigeAnsicht(startseite, fokus);
+        return;
+    }
+    zeigeAnsicht(ticketseite);
 }
 
-function addMenueKnopf(text: string, aktion: () => void): void {
-    const knopf = document.createElement("button");
-    knopf.type = "button";
-    knopf.textContent = text;
-    knopf.addEventListener("click", () => {
-        aktion();
-        markiereMenuepunkt(text);
-    });
-    menueleiste.appendChild(knopf);
+window.addEventListener("hashchange", zeigeAusAdresse);
+if (location.hash) {
+    zeigeAusAdresse();
 }
-
-holeElement("ticket-weiter").addEventListener("click", () => zeigeAnsicht(erklaerungsseite));
-holeElement("erklaerung-weiter").addEventListener("click", () => zeigeAnsicht(startseite));
 
 async function ladeHeft(): Promise<void> {
     try {
@@ -245,47 +355,27 @@ async function ladeHeft(): Promise<void> {
         }
 
         // TODO: vielleicht doch noch prüfen ob das json passt
-        const heft = await antwort.json() as Programmheft;
+        const heft = await antwort.json() as Play;
         console.log("heft geladen:", heft);
 
         document.title = heft.Title + " – Digitales Programmheft";
         holeElement("stuecktitel").textContent = heft.Title;
-        const titelbild = holeElement("titelbild");
-        titelbild.replaceChildren();
-        if (heft.HeroImage.trim()) {
-            titelbild.appendChild(erstelleBild(heft.HeroImage));
-        }
-        fuelleText(heft.Content, holeElement("einleitung"));
 
-        menueleiste.replaceChildren();
-        addMenueKnopf("Startseite", () => zeigeAnsicht(startseite));
-        addMenueKnopf("Über das Stück", () => zeigeText(heft));
+        seiten = heft.Pages || [];
+        karten.replaceChildren();
+        seiten.forEach((seite, index) => {
+            karten.appendChild(erstelleKarte(seite, index + 1));
+        });
+        if (seiten.length === 0) {
+            karten.textContent = "Zu diesem Stück gibt es noch keine Inhalte.";
+        }
 
-        // leere bilder rausfiltern, texte mitnehmen damit die reihenfolge passt
-        const bilder: string[] = [];
-        const texte: string[] = [];
-        if (heft.Gallery) {
-            heft.Gallery.forEach((pfad, index) => {
-                if (pfad.trim() === "") {
-                    return;
-                }
-                bilder.push(pfad);
-                let text = "";
-                if (heft.GalleryTexts && heft.GalleryTexts[index]) {
-                    text = heft.GalleryTexts[index];
-                }
-                texte.push(text);
-            });
-        }
-        if (bilder.length > 0) {
-            addMenueKnopf("Bilder", () => zeigeGalerie(bilder, heft.Bildunterschriften, texte));
-        }
-        markiereMenuepunkt("Startseite");
         heftGeladen = true;
         ladestatus.hidden = true;
-        holeElement("heftdaten").hidden = false;
-        menueleiste.hidden = startseite.hidden && inhaltsseite.hidden;
-        setzeMenueHoehe();
+        // falls direkt eine seite aufgerufen wurde (z.b. neu laden auf #seite-2)
+        if (location.hash.startsWith("#seite-")) {
+            zeigeAusAdresse();
+        }
     } catch (fehler) {
         ladestatus.hidden = false;
         ladestatus.textContent = "Das Programmheft konnte nicht geladen werden. Bitte laden Sie die Seite erneut.";

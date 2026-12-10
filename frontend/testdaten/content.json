@@ -1,20 +1,79 @@
 {
-    "Title":  "Hannibal",
-    "HeroImage":  "assets/theatvorhang.png",
-    "Content":  "Einführung in das Theaterstück Hannibal. Lorem ipsum dolor sit amet, consetetur sadipscing elitr, sed diam nonumy eirmod tempor invidunt ut labore et dolore magna aliquyam erat, sed diam voluptua. At vero eos et accusam et justo duo dolores et ea rebum. Stet clita kasd gubergren, no sea takimata sanctus est Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet, consetetur sadipscing elitr, sed diam nonumy eirmod tempor invidunt ut labore et dolore magna aliquyam erat, sed diam voluptua. At vero eos et accusam et justo duo dolores et ea rebum. Stet clita kasd gubergren, no sea takimata sanctus est Lorem ipsum dolor sit amet.",
-    "Gallery":  [
-                    "assets/galerie-1.png",
-                    "assets/galerie-2.png",
-                    "assets/galerie-3.png"
-                ],
-    "GalleryTexts": [
-        "Lorem ipsum dolor sit amet, consectetur adipiscing elit. Sed do eiusmod tempor incididunt ut labore et dolore magna aliqua.\n\nUt enim ad minim veniam, quis nostrud exercitation ullamco laboris nisi ut aliquip ex ea commodo consequat.",
-        "",
-        "Duis aute irure dolor in reprehenderit in voluptate velit esse cillum dolore eu fugiat nulla pariatur.\n\nExcepteur sint occaecat cupidatat non proident, sunt in culpa qui officia deserunt mollit anim id est laborum."
-    ],
-    "Bildunterschriften": {
-        "assets/galerie-1.png": "Geschlossener roter Theatervorhang vor einer Bühne.",
-        "assets/galerie-2.png": "Leerer Kinosaal mit roten Sesseln und großer Leinwand.",
-        "assets/galerie-3.png": "Schneebedeckte Berge unter einem rosa Abendhimmel."
-    }
+    "Title": "Hannibal",
+    "Pages": [
+        {
+            "Title": "Bilder",
+            "Components": [
+                {
+                    "Type": "Gallery",
+                    "Images": [
+                        {
+                            "Type": "Image",
+                            "Content": "Hinter den Kulissen",
+                            "Path": "media/theatvorhang.png"
+                        },
+                        {
+                            "Type": "Image",
+                            "Content": "Geschlossener roter Theatervorhang vor einer Bühne.",
+                            "Path": "media/galerie-1.png"
+                        },
+                        {
+                            "Type": "Image",
+                            "Path": "media/galerie-2.png"
+                        },
+                        {
+                            "Type": "Image",
+                            "Content": "Schneebedeckte Berge unter einem rosa Abendhimmel.",
+                            "Path": "media/galerie-3.png"
+                        }
+                    ]
+                }
+            ]
+        },
+        {
+            "Title": "Beschreibung",
+            "Components": [
+                {
+                    "Type": "RichText",
+                    "Content": "Einführung in das Theaterstück Hannibal.\nLorem ipsum dolor sit amet, consetetur sadipscing elitr,\nsed diam nonumy eirmod tempor invidunt ut labore et dolore magna aliquyam erat.\n\nAt vero eos et accusam et justo duo dolores et ea rebum. Stet clita kasd gubergren, no sea takimata sanctus est Lorem ipsum dolor sit amet.\n\nLorem ipsum dolor sit amet, consetetur sadipscing elitr, sed diam nonumy eirmod tempor invidunt ut labore et dolore magna aliquyam erat, sed diam voluptua."
+                },
+                {
+                    "Type": "Image",
+                    "Content": "Leerer Kinosaal mit roten Sesseln und großer Leinwand.",
+                    "Path": "media/galerie-2.png"
+                },
+                {
+                    "Type": "RichText",
+                    "Content": "Duis aute irure dolor in reprehenderit in voluptate velit esse cillum dolore eu fugiat nulla pariatur.\n\nExcepteur sint occaecat cupidatat non proident, sunt in culpa qui officia deserunt mollit anim id est laborum."
+                }
+            ]
+        },
+        {
+            "Title": "Besetzung",
+            "Components": [
+                {
+                    "Type": "RichText",
+                    "Content": "Hannibal (N. N.)\n\nScipio (N. N.)\nHasdrubal (N. N.)\nChor: N. N., N. N., N. N."
+                }
+            ]
+        },
+        {
+            "Title": "Termine",
+            "Components": [
+                {
+                    "Type": "RichText",
+                    "Content": "Di. 15.12.26, Di. 22.12.26, Mo. 28.12.26\n\nBeginn jeweils 19:30 Uhr, Einlass ab 19:00 Uhr.\nDauer: ca. 2 Stunden, eine Pause."
+                }
+            ]
+        },
+        {
+            "Title": "Über das Stück",
+            "Components": [
+                {
+                    "Type": "RichText",
+                    "Content": "Regie: N. N.\nBühne und Kostüme: N. N."
+                }
+            ]
+        }
+    ]
 }

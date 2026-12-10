@@ -8,7 +8,12 @@
 #
 # Aufruf:  .\frontend\build.ps1            (nur dist)
 #          .\frontend\build.ps1 -Vorschau  (dist + vorschau)
+#
+# DEAKTIVIERT: Um den Build kümmert sich jetzt jemand anderes.
+# Der Code ist nur auskommentiert (Blockkommentar <# ... #>), damit man
+# noch nachsehen kann, wie es vorher gemacht wurde.
 
+<#
 param([switch]$Vorschau)
 
 $ErrorActionPreference = "Stop"
@@ -50,3 +55,4 @@ if ($Vorschau) {
         Copy-Item -Destination (Join-Path $vorschauOrdner "assets")
     Write-Host "vorschau/ erstellt. Mit Live Server frontend/vorschau/index.html öffnen."
 }
+#>

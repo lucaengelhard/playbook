@@ -1,4 +1,4 @@
-import type { Play } from "../types.gen.js";
+import type { Play } from "./types";
 
 // extra felder die nur das frontend braucht (types.gen.ts nicht anfassen!)
 type Programmheft = Play & {

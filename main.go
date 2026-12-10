@@ -7,30 +7,11 @@ import (
 	"fyne.io/fyne/v2/app"
 	"fyne.io/fyne/v2/container"
 	"fyne.io/fyne/v2/widget"
-	"github.com/tompston/gut"
 )
 
 func main() {
-	applyFlags()
-
-	if GlobalSettings.Data.Generate {
-		gut.Generate(
-			"./frontend/types.gen.ts",
-			gut.Convert(Play{}),
-			gut.Settings{
-				FirstLine: "// DONT EDIT THIS FILE! It is auto-generated",
-				DateType:  "Date",
-			},
-		)
-		return
-	}
-
 	a := app.New()
 	w := a.NewWindow("Playbook")
-
-	var width float32 = GlobalSettings.Data.WindowSize.first
-	var height float32 = GlobalSettings.Data.WindowSize.second
-	w.Resize(fyne.NewSize(width, height))
 
 	var nav *container.Navigation
 
@@ -40,7 +21,7 @@ func main() {
 		playList.Objects = []fyne.CanvasObject{}
 		for _, play := range p {
 			playList.Objects = append(playList.Objects, widget.NewButton(play.Title, func() {
-				nav.PushWithTitle(createEditor(play, false), play.Title)
+				nav.PushWithTitle(createEditor(play), play.Title)
 			}))
 		}
 	})
@@ -57,7 +38,7 @@ func main() {
 			widget.NewSeparator(),
 			playList,
 			widget.NewButton("New", func() {
-				nav.PushWithTitle(createEditor(Play{}, true), "New Play")
+				nav.PushWithTitle(createEditor(Play{}), "New Play")
 			}),
 		))
 

@@ -21,7 +21,7 @@ func main() {
 		playList.Objects = []fyne.CanvasObject{}
 		for _, play := range p {
 			playList.Objects = append(playList.Objects, widget.NewButton(play.Title, func() {
-				nav.PushWithTitle(createEditor(w, play), play.Title)
+				nav.PushWithTitle(createEditor(w, play, false), play.Title)
 			}))
 		}
 	})
@@ -38,7 +38,7 @@ func main() {
 			widget.NewSeparator(),
 			playList,
 			widget.NewButton("New", func() {
-				nav.PushWithTitle(createEditor(w, Play{}), "New Play")
+				nav.PushWithTitle(createEditor(w, Play{}, true), "New Play")
 			}),
 		))
 

@@ -253,7 +253,7 @@ func NewMediaPath(p string) string {
 	return path.Join("media", uuid.New().String()+"_"+name)
 }
 
-func createTitleEntry(form *widget.Form, text string, onChanged func(s string)) {
+func createTitleEntry(form *widget.Form, text string, onChanged func(s string)) *widget.Entry {
 	titleEntry := widget.NewEntry()
 	titleEntry.Text = text
 	titleEntry.Validator = func(value string) error {
@@ -271,15 +271,16 @@ func createTitleEntry(form *widget.Form, text string, onChanged func(s string)) 
 	titleEntry.OnChanged = onChanged
 
 	form.Append("Title", titleEntry)
+	return titleEntry
 }
 
-func createEditor(w fyne.Window, play Play) fyne.CanvasObject {
+func createEditor(w fyne.Window, play Play, newPlay bool) fyne.CanvasObject {
 
 	form := widget.NewForm()
 	wrapper := container.NewVScroll(container.NewPadded(form))
 	dirPath := path.Join("plays", play.Title)
 
-	createTitleEntry(form, play.Title, func(s string) {
+	titleEntry := createTitleEntry(form, play.Title, func(s string) {
 		play.Title = s
 	})
 
@@ -322,6 +323,7 @@ func createEditor(w fyne.Window, play Play) fyne.CanvasObject {
 		play.Pages = append(play.Pages, page)
 		pageEditor(page)
 	}))
+	initialItems := form.Items
 
 	form.OnSubmit = func() {
 		err := Scaffold(play, dirPath)
@@ -330,6 +332,13 @@ func createEditor(w fyne.Window, play Play) fyne.CanvasObject {
 			return
 		}
 		update()
+		if newPlay {
+			play = Play{}
+			form.Items = initialItems
+			titleEntry.SetText("")
+			form.Refresh()
+			wrapper.ScrollToTop()
+		}
 		dialog.ShowInformation("Saved", "Play saved successfully.", w)
 	}
 

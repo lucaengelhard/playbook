@@ -326,21 +326,32 @@ func createEditor(w fyne.Window, play Play, newPlay bool) fyne.CanvasObject {
 	initialItems := form.Items
 
 	form.OnSubmit = func() {
-		err := Scaffold(play, dirPath)
-		if err != nil {
-			dialog.ShowError(err, w)
-			return
-		}
-		update()
-		if newPlay {
-			play = Play{}
-			form.Items = initialItems
-			titleEntry.SetText("")
-			form.Refresh()
-			wrapper.ScrollToTop()
-		}
-		dialog.ShowInformation("Saved", "Play saved successfully.", w)
+		progress := widget.NewProgressBarInfinite()
+		saving := dialog.NewCustomWithoutButtons("Saving play...", progress, w)
+		saving.Show()
+
+		go func() {
+			err := Scaffold(play, dirPath)
+			fyne.Do(func() {
+				progress.Stop()
+				saving.Hide()
+				if err != nil {
+					dialog.ShowError(err, w)
+					return
+				}
+				update()
+				if newPlay {
+					play = Play{}
+					form.Items = initialItems
+					titleEntry.SetText("")
+					form.Refresh()
+					wrapper.ScrollToTop()
+				}
+				dialog.ShowInformation("Saved", "Play saved successfully.", w)
+			})
+		}()
 	}
+	form.Refresh()
 
 	return wrapper
 }

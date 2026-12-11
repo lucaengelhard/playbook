@@ -8,11 +8,15 @@ import (
 	"log"
 	"os"
 	"path"
+	"path/filepath"
+	"slices"
 	"strings"
 	"uuid"
 
 	"fyne.io/fyne/v2"
+	"fyne.io/fyne/v2/canvas"
 	"fyne.io/fyne/v2/container"
+	"fyne.io/fyne/v2/dialog"
 	"fyne.io/fyne/v2/layout"
 	"fyne.io/fyne/v2/widget"
 	"github.com/ncruces/zenity"
@@ -62,7 +66,7 @@ func NewComponent(compType ComponentType) *Component {
 	}
 	return component
 }
-func (component *Component) Editor() (title string, editor fyne.CanvasObject) {
+func (component *Component) Editor(dirPath string) (title string, editor fyne.CanvasObject) {
 	switch component.Type {
 	case RichText:
 		entry := widget.NewMultiLineEntry()
@@ -74,6 +78,27 @@ func (component *Component) Editor() (title string, editor fyne.CanvasObject) {
 		return "Rich Text", entry
 	case Image:
 		button := widget.NewButton("Select Image...", func() {})
+		preview := canvas.NewImageFromFile(component.Path)
+		preview.FillMode = canvas.ImageFillContain
+		preview.SetMinSize(fyne.NewSize(96, 72))
+		if component.Path == "" {
+			preview.Hide()
+		} else {
+			if !filepath.IsAbs(component.Path) {
+				preview.File = filepath.Join(dirPath, component.Path)
+			}
+			button.SetText(filepath.Base(component.Path))
+		}
+
+		description := widget.NewMultiLineEntry()
+		description.Text = component.Content
+		description.PlaceHolder = "Description"
+
+		description.OnChanged = func(s string) {
+			component.Content = s
+		}
+
+		imageEditor := container.NewVBox(container.NewHBox(preview, button), description)
 		button.OnTapped = func() {
 			file, err := zenity.SelectFile(
 				zenity.FileFilters{
@@ -95,64 +120,70 @@ func (component *Component) Editor() (title string, editor fyne.CanvasObject) {
 			}
 
 			component.Path = file
-			button.Text = file
+			preview.File = file
+			preview.Show()
+			button.SetText(filepath.Base(file))
+			imageEditor.Refresh()
 		}
 
-		if component.Path != "" {
-			button.Text = component.Path
-		}
-
-		description := widget.NewMultiLineEntry()
-		description.Text = component.Content
-		description.PlaceHolder = "Description"
-
-		description.OnChanged = func(s string) {
-			component.Content = s
-		}
-
-		return string(component.Type), container.NewVBox(button, description)
+		return string(component.Type), imageEditor
 
 	case Gallery:
 		galleryForm := widget.NewForm()
 		button := widget.NewButton("Add Image...", func() {
 			image := &Component{Type: Image}
-			galleryForm.Append(image.Editor())
+			galleryForm.Append(image.Editor(dirPath))
 			component.Images = append(component.Images, image)
 		})
 
 		galleryForm.Append("", button)
 
 		for _, i := range component.Images {
-			galleryForm.Append(i.Editor())
+			galleryForm.Append(i.Editor(dirPath))
 		}
 
 		return string(component.Type), galleryForm
 	}
 	return "", nil // TODO what to do on unknown component type?
 }
-func (component *Component) Upload(dirPath string) error {
+func (component Component) Upload(sourceDir, dirPath string) (*Component, error) {
 	switch component.Type {
 	case Image:
-		file, err := os.ReadFile(component.Path)
+		if component.Path == "" {
+			return nil, errors.New("Select an image before saving")
+		}
+		sourcePath := component.Path
+		savedImage := !filepath.IsAbs(sourcePath)
+		if savedImage {
+			sourcePath = filepath.Join(sourceDir, sourcePath)
+		}
+
+		file, err := os.ReadFile(sourcePath)
 		if err != nil {
-			return err
+			return nil, err
+		}
+		if savedImage && sourceDir == dirPath {
+			return &component, nil
 		}
 
 		component.Path = NewMediaPath(component.Path)
 
 		err = os.WriteFile(path.Join(dirPath, component.Path), file, 0755)
 		if err != nil {
-			return err
+			return nil, err
 		}
 	case Gallery:
-		for _, i := range component.Images {
-			if err := i.Upload(dirPath); err != nil {
-				return err
+		component.Images = slices.Clone(component.Images)
+		for i, image := range component.Images {
+			uploaded, err := image.Upload(sourceDir, dirPath)
+			if err != nil {
+				return nil, err
 			}
+			component.Images[i] = uploaded
 		}
 	}
 
-	return nil
+	return &component, nil
 }
 
 func uploadFrontendFiles(entries []fs.DirEntry, dirPath string) error {
@@ -177,7 +208,7 @@ func uploadFrontendFiles(entries []fs.DirEntry, dirPath string) error {
 	return nil
 }
 
-func Scaffold(play Play) error {
+func Scaffold(play Play, sourceDir string) error {
 	if play.Title == "" {
 		return errors.New("Cannot upload play with empty title :(")
 	}
@@ -195,10 +226,18 @@ func Scaffold(play Play) error {
 		return err
 	}
 
-	for _, p := range play.Pages {
-		for _, c := range p.Components {
-			c.Upload(dirPath)
+	play.Pages = slices.Clone(play.Pages)
+	for i, p := range play.Pages {
+		page := *p
+		page.Components = slices.Clone(p.Components)
+		for j, c := range page.Components {
+			uploaded, err := c.Upload(sourceDir, dirPath)
+			if err != nil {
+				return err
+			}
+			page.Components[j] = uploaded
 		}
+		play.Pages[i] = &page
 	}
 
 	content, err := json.Marshal(play)
@@ -210,11 +249,11 @@ func Scaffold(play Play) error {
 }
 
 func NewMediaPath(p string) string {
-	name := path.Base(p)
+	name := filepath.Base(p)
 	return path.Join("media", uuid.New().String()+"_"+name)
 }
 
-func createTitleEntry(form *widget.Form, text string, onChanged func(s string)) {
+func createTitleEntry(form *widget.Form, text string, onChanged func(s string)) *widget.Entry {
 	titleEntry := widget.NewEntry()
 	titleEntry.Text = text
 	titleEntry.Validator = func(value string) error {
@@ -232,14 +271,16 @@ func createTitleEntry(form *widget.Form, text string, onChanged func(s string)) 
 	titleEntry.OnChanged = onChanged
 
 	form.Append("Title", titleEntry)
+	return titleEntry
 }
 
-func createEditor(play Play) fyne.CanvasObject {
+func createEditor(w fyne.Window, play Play, newPlay bool) fyne.CanvasObject {
 
 	form := widget.NewForm()
 	wrapper := container.NewVScroll(container.NewPadded(form))
+	dirPath := path.Join("plays", play.Title)
 
-	createTitleEntry(form, play.Title, func(s string) {
+	titleEntry := createTitleEntry(form, play.Title, func(s string) {
 		play.Title = s
 	})
 
@@ -255,19 +296,18 @@ func createEditor(play Play) fyne.CanvasObject {
 		form.Append("", spacer)
 
 		for _, component := range page.Components {
-			pageForm.Append(component.Editor())
+			pageForm.Append(component.Editor(dirPath))
 		}
 
 		buttonList := []fyne.CanvasObject{}
 
 		for _, compType := range componentTypes {
-			newValue := NewComponent(compType)
-			name, _ := newValue.Editor()
+			name, _ := NewComponent(compType).Editor(dirPath)
 
 			buttonList = append(buttonList, widget.NewButton(name, func() {
-				_, editor := newValue.Editor()
+				newValue := NewComponent(compType)
 				page.Components = append(page.Components, newValue)
-				pageForm.Append(name, editor)
+				pageForm.Append(newValue.Editor(dirPath))
 			}))
 		}
 
@@ -283,14 +323,35 @@ func createEditor(play Play) fyne.CanvasObject {
 		play.Pages = append(play.Pages, page)
 		pageEditor(page)
 	}))
+	initialItems := form.Items
 
 	form.OnSubmit = func() {
-		err := Scaffold(play)
-		if err != nil {
-			log.Println(err)
-		}
-		update()
+		progress := widget.NewProgressBarInfinite()
+		saving := dialog.NewCustomWithoutButtons("Saving play...", progress, w)
+		saving.Show()
+
+		go func() {
+			err := Scaffold(play, dirPath)
+			fyne.Do(func() {
+				progress.Stop()
+				saving.Hide()
+				if err != nil {
+					dialog.ShowError(err, w)
+					return
+				}
+				update()
+				if newPlay {
+					play = Play{}
+					form.Items = initialItems
+					titleEntry.SetText("")
+					form.Refresh()
+					wrapper.ScrollToTop()
+				}
+				dialog.ShowInformation("Saved", "Play saved successfully.", w)
+			})
+		}()
 	}
+	form.Refresh()
 
 	return wrapper
 }

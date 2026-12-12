@@ -412,6 +412,8 @@ func createEditor(play Play) fyne.CanvasObject {
 		pageButton.OnTapped = func() { pageEditor(page) }
 		pageBox.Add(pageButton)
 	}))
+	pageSeparator := widget.NewSeparator()
+	pageBox.Add(pageSeparator)
 
 	for _, page := range play.Pages {
 		b := pageEditor(page)

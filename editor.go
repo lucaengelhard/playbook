@@ -347,6 +347,7 @@ func createEditor(play Play) fyne.CanvasObject {
 
 	form := widget.NewForm()
 	wrapper := container.NewVScroll(container.NewPadded(form))
+	pageBox := container.NewHBox()
 
 	createTitleEntry(form, play.Title, func(s string) {
 		play.Title = s
@@ -354,7 +355,11 @@ func createEditor(play Play) fyne.CanvasObject {
 
 	isPageOnScreen := false
 
-	pageEditor := func(page *Page) {
+	pageEditor := func(page *Page) *widget.Button {
+		pageButton := widget.NewButton("new page", nil)
+		if page.Title != "" {
+			pageButton.Text = page.Title
+		}
 		if isPageOnScreen {
 			l := len(form.Items)
 			form.RemoveItem(form.Items[l-1])
@@ -367,6 +372,8 @@ func createEditor(play Play) fyne.CanvasObject {
 		pageForm := widget.NewForm()
 		createTitleEntry(pageForm, page.Title, func(s string) {
 			page.Title = s
+			pageButton.Text = s
+			form.Refresh()
 		})
 
 		form.Append("", spacer)
@@ -391,31 +398,28 @@ func createEditor(play Play) fyne.CanvasObject {
 		}
 
 		pageForm.Append("Add Item", container.NewHBox(buttonList...))
+
+		return pageButton
+
 	}
 
-	/*for _, page := range play.Pages {
-		pageEditor(page)
-	}*/
-
-	pageBox := container.NewHBox()
-
-	for _, page := range play.Pages {
-		pageBox.Add(widget.NewButton(page.Title, func() {
-			pageEditor(page)
-		}))
-	}
+	form.Append("Pages", pageBox)
 
 	pageBox.Add(widget.NewButton("New", func() {
 		page := &Page{}
 		play.Pages = append(play.Pages, page)
-		pageEditor(page)
-		pageBox.Add(widget.NewButton("new page", func() {
-			pageEditor(page)
-		}))
-
+		pageButton := pageEditor(page)
+		pageButton.OnTapped = func() { pageEditor(page) }
+		pageBox.Add(pageButton)
 	}))
 
-	form.Append("Pages", pageBox)
+	for _, page := range play.Pages {
+		b := pageEditor(page)
+		b.OnTapped = func() { pageEditor(page) }
+		pageBox.Add(b)
+	}
+
+	//pageBox.Refresh()
 
 	form.OnSubmit = func() {
 		err := Scaffold(play)

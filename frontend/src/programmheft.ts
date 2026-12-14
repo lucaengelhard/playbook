@@ -12,12 +12,12 @@ const ticketseite = holeElement("ticketseite");
 const startseite = holeElement("startseite");
 const inhaltsseite = holeElement("inhaltsseite");
 const ladestatus = holeElement("status");
-const karten = holeElement("karten");
+const startinhalt = holeElement("startinhalt");
 
 let seiten: Page[] = [];
 let heftGeladen = false;
-// nummer der zuletzt geöffneten seite, damit man beim zurückgehen wieder bei der karte landet
-let zuletztGeoeffnet = 0;
+// zuletzt angeklickter link auf der startseite, damit man beim zurückgehen wieder dort landet
+let letzterLink: HTMLElement | null = null;
 
 function zeigeAnsicht(ansicht: HTMLElement, fokus?: HTMLElement | null): void {
     ticketseite.hidden = true;
@@ -44,6 +44,80 @@ function erstelleBild(pfad: string): HTMLImageElement {
     return bild;
 }
 
+// falls eine seite keinen titel hat
+function seitenTitel(seite: Page, nummer: number): string {
+    if (seite.Title && seite.Title.trim()) {
+        return seite.Title.trim();
+    }
+    return "Seite " + nummer;
+}
+
+// aus einem seitentitel eine adresse machen: "Über das Stück" -> "über-das-stück"
+function alsAdresse(text: string): string {
+    return text.trim().toLowerCase().replace(/\s+/g, "-");
+}
+
+// sucht die seite zu einer adresse, -1 wenn es sie nicht gibt
+function findeSeite(adresse: string): number {
+    const gesucht = alsAdresse(adresse);
+    return seiten.findIndex((seite, index) => alsAdresse(seitenTitel(seite, index + 1)) === gesucht);
+}
+
+// link aus [text](ziel). erlaubt sind nur seiten aus dem heft (#...) und webseiten (https://...)
+function erstelleLink(text: string, ziel: string): Node {
+    ziel = ziel.trim();
+    if (ziel.startsWith("#")) {
+        const adresse = alsAdresse(ziel.slice(1));
+        if (adresse === "start" || findeSeite(adresse) >= 0) {
+            const link = document.createElement("a");
+            link.className = "textlink";
+            link.href = "#" + adresse;
+            link.textContent = text;
+            return link;
+        }
+    } else if (/^https?:\/\//i.test(ziel)) {
+        const link = document.createElement("a");
+        link.className = "textlink";
+        link.href = ziel;
+        link.target = "_blank";
+        link.rel = "noopener noreferrer";
+        link.textContent = text;
+        const hinweis = document.createElement("span");
+        hinweis.className = "nur-screenreader";
+        hinweis.textContent = " (öffnet in neuem Tab)";
+        link.appendChild(hinweis);
+        return link;
+    }
+    // seite gibt es nicht oder ziel ist nicht erlaubt (z.b. javascript:), dann nur der text
+    console.warn("Link wird nur als Text angezeigt, Ziel unbekannt oder nicht erlaubt:", ziel);
+    return document.createTextNode(text);
+}
+
+// kleiner teil von markdown: [text](ziel), **fett** und *kursiv*
+const markdown = /\[([^\]]+)\]\(([^)]+)\)|\*\*(.+?)\*\*|\*(.+?)\*/g;
+
+// text mit markdown in ein element schreiben. alles wird als text eingefügt, nie als html
+function fuelleZeile(text: string, element: HTMLElement): void {
+    let position = 0;
+    for (const treffer of text.matchAll(markdown)) {
+        const anfang = treffer.index ?? 0;
+        element.append(text.slice(position, anfang));
+        if (treffer[1] !== undefined) {
+            element.append(erstelleLink(treffer[1], treffer[2]));
+        } else if (treffer[3] !== undefined) {
+            const fett = document.createElement("strong");
+            fett.textContent = treffer[3];
+            element.append(fett);
+        } else {
+            const kursiv = document.createElement("em");
+            kursiv.textContent = treffer[4];
+            element.append(kursiv);
+        }
+        position = anfang + treffer[0].length;
+    }
+    element.append(text.slice(position));
+}
+
 // text in absätze aufteilen (leerzeile = neuer absatz), leere absätze fliegen raus
 function teileAbsaetze(text: string): string[] {
     return text
@@ -56,21 +130,55 @@ function fuelleText(text: string, inhalt: HTMLElement): void {
     inhalt.replaceChildren();
     for (const absatz of teileAbsaetze(text)) {
         const p = document.createElement("p");
-        p.textContent = absatz;
+        fuelleZeile(absatz, p);
         inhalt.appendChild(p);
     }
 }
 
-// einzelnes bild, die beschreibung (Content) kommt als bildunterschrift drunter
+// die beschreibung (Content) kommt als unterschrift unter bild, audio oder video
+function fuegeBeschreibungHinzu(abbildung: HTMLElement, text: string | undefined): void {
+    const beschreibung = (text || "").trim();
+    if (beschreibung) {
+        const unterschrift = document.createElement("figcaption");
+        fuelleZeile(beschreibung, unterschrift);
+        abbildung.appendChild(unterschrift);
+    }
+}
+
+// einzelnes bild
 function erstelleAbbildung(bild: Component): HTMLElement {
     const abbildung = document.createElement("figure");
     abbildung.appendChild(erstelleBild(bild.Path || ""));
-    const beschreibung = (bild.Content || "").trim();
-    if (beschreibung) {
-        const unterschrift = document.createElement("figcaption");
-        unterschrift.textContent = beschreibung;
-        abbildung.appendChild(unterschrift);
+    fuegeBeschreibungHinzu(abbildung, bild.Content);
+    return abbildung;
+}
+
+// audio oder video mit der abspielleiste vom browser
+function erstelleMedium(medium: Component): HTMLElement {
+    const abbildung = document.createElement("figure");
+    const player = document.createElement(medium.Type === "Video" ? "video" : "audio");
+    // falls der browser die datei nicht kann (z.b. .ogg auf älteren iphones), hinweis statt leerer leiste
+    player.addEventListener(
+        "error",
+        () => {
+            const hinweis = document.createElement("p");
+            hinweis.className = "medium-fehler";
+            hinweis.textContent = "Diese Datei kann in diesem Browser leider nicht abgespielt werden.";
+            player.replaceWith(hinweis);
+        },
+        { once: true },
+    );
+    player.controls = true;
+    // erst beim abspielen die ganze datei laden
+    player.preload = "metadata";
+    if (player instanceof HTMLVideoElement) {
+        // auf dem iphone nicht sofort im vollbild
+        player.playsInline = true;
+        // TODO: untertitel fehlen noch im json
     }
+    player.src = medium.Path || "";
+    abbildung.appendChild(player);
+    fuegeBeschreibungHinzu(abbildung, medium.Content);
     return abbildung;
 }
 
@@ -84,7 +192,7 @@ function hatInhalt(komponente: Component): boolean {
     if (komponente.Type === "RichText") {
         return teileAbsaetze(komponente.Content || "").length > 0;
     }
-    if (komponente.Type === "Image") {
+    if (komponente.Type === "Image" || komponente.Type === "Audio" || komponente.Type === "Video") {
         return !!komponente.Path && komponente.Path.trim() !== "";
     }
     if (komponente.Type === "Gallery") {
@@ -209,7 +317,6 @@ function erstelleGalerie(eintraege: Component[]): HTMLElement {
     return block;
 }
 
-// komponente für die ganze seite (nach "mehr anzeigen")
 function erstelleKomponente(komponente: Component): HTMLElement {
     if (komponente.Type === "RichText") {
         const text = document.createElement("div");
@@ -219,128 +326,70 @@ function erstelleKomponente(komponente: Component): HTMLElement {
     if (komponente.Type === "Image") {
         return erstelleAbbildung(komponente);
     }
+    if (komponente.Type === "Audio" || komponente.Type === "Video") {
+        return erstelleMedium(komponente);
+    }
     return erstelleGalerie(galerieBilder(komponente));
 }
 
-// vorschau auf der karte: nur die erste komponente, vom text nur der erste absatz,
-// von der galerie das erste bild groß und zwei kleine.
-// gibt zurück ob etwas weggelassen wurde (dann kommt "mehr anzeigen")
-function fuelleVorschau(seite: Page, inhalt: HTMLElement): boolean {
-    const komponenten = sichtbareKomponenten(seite);
-    const erste = komponenten[0];
-    if (!erste) {
-        const hinweis = document.createElement("p");
-        hinweis.textContent = "Hier gibt es noch keinen Inhalt.";
-        inhalt.appendChild(hinweis);
-        return false;
-    }
-    let gekuerzt = komponenten.length > 1;
-
-    if (erste.Type === "RichText") {
-        const absaetze = teileAbsaetze(erste.Content || "");
-        const p = document.createElement("p");
-        p.textContent = absaetze[0];
-        inhalt.appendChild(p);
-        if (absaetze.length > 1) {
-            gekuerzt = true;
-        }
-    } else if (erste.Type === "Image") {
-        inhalt.appendChild(erstelleAbbildung(erste));
-    } else {
-        const bilder = galerieBilder(erste);
-        inhalt.appendChild(erstelleAbbildung(bilder[0]));
-        const kleineBilder = bilder.slice(1, 3);
-        if (kleineBilder.length > 0) {
-            const raster = document.createElement("div");
-            raster.className = "vorschau-raster";
-            for (const bild of kleineBilder) {
-                raster.appendChild(erstelleBild(bild.Path || ""));
-            }
-            inhalt.appendChild(raster);
-        }
-        // die ganze galerie (mit allen texten) gibt es nur auf der eigenen seite
-        if (bilder.length > 1) {
-            gekuerzt = true;
-        }
-    }
-    return gekuerzt;
-}
-
-// falls eine seite keinen titel hat
-function seitenTitel(seite: Page, nummer: number): string {
-    if (seite.Title && seite.Title.trim()) {
-        return seite.Title.trim();
-    }
-    return "Seite " + nummer;
-}
-
-function erstelleKarte(seite: Page, nummer: number): HTMLElement {
-    const titel = seitenTitel(seite, nummer);
-    const karte = document.createElement("section");
-    karte.className = "karte";
-
-    const ueberschrift = document.createElement("h2");
-    ueberschrift.textContent = titel;
-
-    const inhalt = document.createElement("div");
-    inhalt.className = "karte-inhalt";
-
-    if (fuelleVorschau(seite, inhalt)) {
-        const mehr = document.createElement("a");
-        mehr.className = "mehr-anzeigen";
-        mehr.id = "mehr-" + nummer;
-        mehr.href = "#seite-" + nummer;
-        mehr.textContent = "Mehr anzeigen";
-        // für screenreader dazusagen wovon, sonst heißen alle links gleich
-        const wovon = document.createElement("span");
-        wovon.className = "nur-screenreader";
-        wovon.textContent = ": " + titel;
-        mehr.appendChild(wovon);
-        inhalt.appendChild(mehr);
-    }
-
-    karte.append(ueberschrift, inhalt);
-    return karte;
-}
-
-function zeigeSeite(nummer: number): void {
-    const seite = seiten[nummer - 1];
-    holeElement("kapiteltitel").textContent = seitenTitel(seite, nummer);
-    const inhalt = holeElement("kapitelinhalt");
+// alle bausteine einer seite der reihe nach einbauen
+function fuelleSeite(seite: Page, inhalt: HTMLElement): void {
     inhalt.replaceChildren();
     for (const komponente of sichtbareKomponenten(seite)) {
         inhalt.appendChild(erstelleKomponente(komponente));
     }
     if (inhalt.childElementCount === 0) {
-        inhalt.textContent = "Auf dieser Seite gibt es noch keinen Inhalt.";
+        inhalt.textContent = "Hier gibt es noch keinen Inhalt.";
     }
-    zuletztGeoeffnet = nummer;
+}
+
+function zeigeSeite(index: number): void {
+    const seite = seiten[index];
+    holeElement("kapiteltitel").textContent = seitenTitel(seite, index + 1);
+    fuelleSeite(seite, holeElement("kapitelinhalt"));
     zeigeAnsicht(inhaltsseite);
 }
 
-// welche ansicht gezeigt wird steht in der adresse (#start, #seite-2, ...),
+// welche ansicht gezeigt wird steht in der adresse hinter dem # (#start, #besetzung, ...),
 // so geht auch der zurück-knopf vom browser bzw. handy
 function zeigeAusAdresse(): void {
-    const adresse = location.hash;
-    if (heftGeladen && adresse.startsWith("#seite-")) {
-        const nummer = Number(adresse.slice("#seite-".length));
-        if (seiten[nummer - 1]) {
-            zeigeSeite(nummer);
+    let adresse = location.hash.slice(1);
+    try {
+        // umlaute stehen in der adresse als %C3%BC usw.
+        adresse = decodeURIComponent(adresse);
+    } catch {
+        // kaputte adresse, dann so lassen wie sie ist
+    }
+    adresse = alsAdresse(adresse);
+    if (adresse === "") {
+        zeigeAnsicht(ticketseite);
+        return;
+    }
+    // die erste seite steht schon auf der startseite, deshalb erst ab index 1
+    if (heftGeladen) {
+        const index = findeSeite(adresse);
+        if (index > 0) {
+            zeigeSeite(index);
             return;
         }
     }
-    if (adresse === "#start" || adresse.startsWith("#seite-")) {
-        // zurück zur karte, von der man gekommen ist
-        let fokus: HTMLElement | null = null;
-        if (zuletztGeoeffnet) {
-            fokus = document.getElementById("mehr-" + zuletztGeoeffnet);
-        }
-        zuletztGeoeffnet = 0;
-        zeigeAnsicht(startseite, fokus);
-        return;
+    // #start, die erste seite, eine unbekannte adresse oder das heft lädt noch
+    let fokus: HTMLElement | null = null;
+    if (letzterLink && startseite.contains(letzterLink)) {
+        fokus = letzterLink;
     }
-    zeigeAnsicht(ticketseite);
+    zeigeAnsicht(startseite, fokus);
 }
+
+// merken welcher link auf der startseite zuletzt angeklickt wurde
+document.addEventListener("click", (ereignis) => {
+    if (ereignis.target instanceof Element) {
+        const link = ereignis.target.closest("a");
+        if (link && startseite.contains(link)) {
+            letzterLink = link;
+        }
+    }
+});
 
 window.addEventListener("hashchange", zeigeAusAdresse);
 if (location.hash) {
@@ -361,19 +410,18 @@ async function ladeHeft(): Promise<void> {
         document.title = heft.Title + " – Digitales Programmheft";
         holeElement("stuecktitel").textContent = heft.Title;
 
+        // erste seite kommt direkt auf die startseite, die anderen erreicht man über links im text
         seiten = heft.Pages || [];
-        karten.replaceChildren();
-        seiten.forEach((seite, index) => {
-            karten.appendChild(erstelleKarte(seite, index + 1));
-        });
-        if (seiten.length === 0) {
-            karten.textContent = "Zu diesem Stück gibt es noch keine Inhalte.";
+        if (seiten.length > 0) {
+            fuelleSeite(seiten[0], startinhalt);
+        } else {
+            startinhalt.textContent = "Zu diesem Stück gibt es noch keine Inhalte.";
         }
 
         heftGeladen = true;
         ladestatus.hidden = true;
-        // falls direkt eine seite aufgerufen wurde (z.b. neu laden auf #seite-2)
-        if (location.hash.startsWith("#seite-")) {
+        // falls direkt eine unterseite aufgerufen wurde (z.b. neu laden auf #besetzung)
+        if (location.hash && location.hash !== "#start") {
             zeigeAusAdresse();
         }
     } catch (fehler) {

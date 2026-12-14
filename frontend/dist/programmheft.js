@@ -6,29 +6,23 @@ function holeElement(id) {
     return element;
 }
 const ticketseite = holeElement("ticketseite");
-const erklaerungsseite = holeElement("erklaerungsseite");
 const startseite = holeElement("startseite");
-const menueleiste = holeElement("menue-liste");
 const inhaltsseite = holeElement("inhaltsseite");
 const ladestatus = holeElement("status");
+const startinhalt = holeElement("startinhalt");
+let seiten = [];
 let heftGeladen = false;
-// höhe vom menü als css variable setzen, damit unten nix verdeckt wird
-function setzeMenueHoehe() {
-    const hoehe = menueleiste.offsetHeight;
-    document.documentElement.style.setProperty("--menuehoehe", hoehe + "px");
-}
-window.addEventListener("resize", setzeMenueHoehe);
-function zeigeAnsicht(ansicht) {
+// zuletzt angeklickter link auf der startseite, damit man beim zurückgehen wieder dort landet
+let letzterLink = null;
+function zeigeAnsicht(ansicht, fokus) {
     ticketseite.hidden = true;
-    erklaerungsseite.hidden = true;
     startseite.hidden = true;
     inhaltsseite.hidden = true;
     ansicht.hidden = false;
-    // menü nur auf startseite + inhaltsseite
-    menueleiste.hidden = !heftGeladen || (ansicht !== startseite && ansicht !== inhaltsseite);
-    setzeMenueHoehe();
-    if (ansicht === startseite) {
-        markiereMenuepunkt("Startseite");
+    if (fokus) {
+        fokus.focus({ preventScroll: true });
+        fokus.scrollIntoView({ block: "center" });
+        return;
     }
     const ueberschrift = ansicht.querySelector("h1");
     if (ueberschrift) {
@@ -39,41 +33,161 @@ function zeigeAnsicht(ansicht) {
 function erstelleBild(pfad) {
     const bild = document.createElement("img");
     bild.src = pfad;
-    // TODO: alt texte fehlen noch im json
+    // TODO: eigener alt text fehlt noch im json (die beschreibung steht als text beim bild)
     bild.alt = "";
     return bild;
 }
-// text in absätze aufteilen (leerzeile = neuer absatz)
+// falls eine seite keinen titel hat
+function seitenTitel(seite, nummer) {
+    if (seite.Title && seite.Title.trim()) {
+        return seite.Title.trim();
+    }
+    return "Seite " + nummer;
+}
+// aus einem seitentitel eine adresse machen: "Über das Stück" -> "über-das-stück"
+function alsAdresse(text) {
+    return text.trim().toLowerCase().replace(/\s+/g, "-");
+}
+// sucht die seite zu einer adresse, -1 wenn es sie nicht gibt
+function findeSeite(adresse) {
+    const gesucht = alsAdresse(adresse);
+    return seiten.findIndex((seite, index) => alsAdresse(seitenTitel(seite, index + 1)) === gesucht);
+}
+// link aus [text](ziel). erlaubt sind nur seiten aus dem heft (#...) und webseiten (https://...)
+function erstelleLink(text, ziel) {
+    ziel = ziel.trim();
+    if (ziel.startsWith("#")) {
+        const adresse = alsAdresse(ziel.slice(1));
+        if (adresse === "start" || findeSeite(adresse) >= 0) {
+            const link = document.createElement("a");
+            link.className = "textlink";
+            link.href = "#" + adresse;
+            link.textContent = text;
+            return link;
+        }
+    }
+    else if (/^https?:\/\//i.test(ziel)) {
+        const link = document.createElement("a");
+        link.className = "textlink";
+        link.href = ziel;
+        link.target = "_blank";
+        link.rel = "noopener noreferrer";
+        link.textContent = text;
+        const hinweis = document.createElement("span");
+        hinweis.className = "nur-screenreader";
+        hinweis.textContent = " (öffnet in neuem Tab)";
+        link.appendChild(hinweis);
+        return link;
+    }
+    // seite gibt es nicht oder ziel ist nicht erlaubt (z.b. javascript:), dann nur der text
+    console.warn("Link wird nur als Text angezeigt, Ziel unbekannt oder nicht erlaubt:", ziel);
+    return document.createTextNode(text);
+}
+// kleiner teil von markdown: [text](ziel), **fett** und *kursiv*
+const markdown = /\[([^\]]+)\]\(([^)]+)\)|\*\*(.+?)\*\*|\*(.+?)\*/g;
+// text mit markdown in ein element schreiben. alles wird als text eingefügt, nie als html
+function fuelleZeile(text, element) {
+    let position = 0;
+    for (const treffer of text.matchAll(markdown)) {
+        const anfang = treffer.index ?? 0;
+        element.append(text.slice(position, anfang));
+        if (treffer[1] !== undefined) {
+            element.append(erstelleLink(treffer[1], treffer[2]));
+        }
+        else if (treffer[3] !== undefined) {
+            const fett = document.createElement("strong");
+            fett.textContent = treffer[3];
+            element.append(fett);
+        }
+        else {
+            const kursiv = document.createElement("em");
+            kursiv.textContent = treffer[4];
+            element.append(kursiv);
+        }
+        position = anfang + treffer[0].length;
+    }
+    element.append(text.slice(position));
+}
+// text in absätze aufteilen (leerzeile = neuer absatz), leere absätze fliegen raus
+function teileAbsaetze(text) {
+    return text
+        .split(/\r?\n\s*\r?\n/)
+        .map((absatz) => absatz.trim())
+        .filter((absatz) => absatz !== "");
+}
 function fuelleText(text, inhalt) {
     inhalt.replaceChildren();
-    const absaetze = text.split(/\r?\n\s*\r?\n/);
-    for (const absatz of absaetze) {
-        if (!absatz.trim()) {
-            continue;
-        }
+    for (const absatz of teileAbsaetze(text)) {
         const p = document.createElement("p");
-        p.textContent = absatz;
+        fuelleZeile(absatz, p);
         inhalt.appendChild(p);
     }
-    if (inhalt.childElementCount === 0) {
-        inhalt.textContent = "Zu diesem Stück ist noch kein Text vorhanden.";
+}
+// die beschreibung (Content) kommt als unterschrift unter bild, audio oder video
+function fuegeBeschreibungHinzu(abbildung, text) {
+    const beschreibung = (text || "").trim();
+    if (beschreibung) {
+        const unterschrift = document.createElement("figcaption");
+        fuelleZeile(beschreibung, unterschrift);
+        abbildung.appendChild(unterschrift);
     }
 }
-function zeigeText(heft) {
-    holeElement("kapiteltitel").textContent = "Über das Stück";
-    fuelleText(heft.Content, holeElement("kapitelinhalt"));
-    zeigeAnsicht(inhaltsseite);
+// einzelnes bild
+function erstelleAbbildung(bild) {
+    const abbildung = document.createElement("figure");
+    abbildung.appendChild(erstelleBild(bild.Path || ""));
+    fuegeBeschreibungHinzu(abbildung, bild.Content);
+    return abbildung;
 }
-function zeigeGalerie(bilder, unterschriften, texte) {
-    if (!unterschriften) {
-        unterschriften = {};
+// audio oder video mit der abspielleiste vom browser
+function erstelleMedium(medium) {
+    const abbildung = document.createElement("figure");
+    const player = document.createElement(medium.Type === "Video" ? "video" : "audio");
+    // falls der browser die datei nicht kann (z.b. .ogg auf älteren iphones), hinweis statt leerer leiste
+    player.addEventListener("error", () => {
+        const hinweis = document.createElement("p");
+        hinweis.className = "medium-fehler";
+        hinweis.textContent = "Diese Datei kann in diesem Browser leider nicht abgespielt werden.";
+        player.replaceWith(hinweis);
+    }, { once: true });
+    player.controls = true;
+    // erst beim abspielen die ganze datei laden
+    player.preload = "metadata";
+    if (player instanceof HTMLVideoElement) {
+        // auf dem iphone nicht sofort im vollbild
+        player.playsInline = true;
+        // TODO: untertitel fehlen noch im json
     }
-    if (!texte) {
-        texte = [];
+    player.src = medium.Path || "";
+    abbildung.appendChild(player);
+    fuegeBeschreibungHinzu(abbildung, medium.Content);
+    return abbildung;
+}
+// nur bilder die auch einen pfad haben
+function galerieBilder(galerie) {
+    return (galerie.Images || []).filter((bild) => !!bild.Path && bild.Path.trim() !== "");
+}
+// leere komponenten (z.b. bild ohne pfad) werden gar nicht angezeigt
+function hatInhalt(komponente) {
+    if (komponente.Type === "RichText") {
+        return teileAbsaetze(komponente.Content || "").length > 0;
     }
-    holeElement("kapiteltitel").textContent = "Bilder";
-    const inhalt = holeElement("kapitelinhalt");
-    inhalt.replaceChildren();
+    if (komponente.Type === "Image" || komponente.Type === "Audio" || komponente.Type === "Video") {
+        return !!komponente.Path && komponente.Path.trim() !== "";
+    }
+    if (komponente.Type === "Gallery") {
+        return galerieBilder(komponente).length > 0;
+    }
+    console.warn("Unbekannter Komponententyp:", komponente.Type);
+    return false;
+}
+function sichtbareKomponenten(seite) {
+    return (seite.Components || []).filter(hatInhalt);
+}
+function erstelleGalerie(eintraege) {
+    const bilder = eintraege.map((bild) => bild.Path || "");
+    const bildTexte = eintraege.map((bild) => (bild.Content || "").trim());
+    const block = document.createElement("div");
     const galerie = document.createElement("div");
     galerie.className = "galerie";
     galerie.setAttribute("role", "region");
@@ -83,11 +197,6 @@ function zeigeGalerie(bilder, unterschriften, texte) {
         bild.loading = "lazy";
         const abbildung = document.createElement("figure");
         abbildung.appendChild(bild);
-        if (unterschriften[pfad]) {
-            const unterschrift = document.createElement("figcaption");
-            unterschrift.textContent = unterschriften[pfad];
-            abbildung.appendChild(unterschrift);
-        }
         galerie.appendChild(abbildung);
     }
     const rahmen = document.createElement("div");
@@ -105,18 +214,7 @@ function zeigeGalerie(bilder, unterschriften, texte) {
     weiter.setAttribute("aria-label", "Nächstes Bild");
     zurueck.hidden = bilder.length < 2;
     weiter.hidden = bilder.length < 2;
-    // wenn ein bild keinen text hat, bleibt der vom vorherigen bild stehen
-    let lastText = "";
-    const bildTexte = bilder.map((_, index) => {
-        let text = "";
-        if (texte[index]) {
-            text = texte[index].trim();
-        }
-        if (text) {
-            lastText = text;
-        }
-        return lastText;
-    });
+    // beschreibung vom aktuellen bild steht unter den punkten
     const textfeld = document.createElement("section");
     textfeld.className = "galerie-text";
     textfeld.setAttribute("aria-label", "Text zum Bild");
@@ -176,32 +274,84 @@ function zeigeGalerie(bilder, unterschriften, texte) {
         updateAnzeige();
     }, { passive: true });
     rahmen.append(galerie, zurueck, weiter);
-    inhalt.append(rahmen, punkte, position, textfeld);
+    block.append(rahmen, punkte, position, textfeld);
     updateAnzeige();
-    zeigeAnsicht(inhaltsseite);
+    return block;
 }
-function markiereMenuepunkt(text) {
-    for (const knopf of menueleiste.querySelectorAll("button")) {
-        if (knopf.textContent === text) {
-            knopf.setAttribute("aria-current", "page");
-        }
-        else {
-            knopf.removeAttribute("aria-current");
-        }
+function erstelleKomponente(komponente) {
+    if (komponente.Type === "RichText") {
+        const text = document.createElement("div");
+        fuelleText(komponente.Content || "", text);
+        return text;
+    }
+    if (komponente.Type === "Image") {
+        return erstelleAbbildung(komponente);
+    }
+    if (komponente.Type === "Audio" || komponente.Type === "Video") {
+        return erstelleMedium(komponente);
+    }
+    return erstelleGalerie(galerieBilder(komponente));
+}
+// alle bausteine einer seite der reihe nach einbauen
+function fuelleSeite(seite, inhalt) {
+    inhalt.replaceChildren();
+    for (const komponente of sichtbareKomponenten(seite)) {
+        inhalt.appendChild(erstelleKomponente(komponente));
+    }
+    if (inhalt.childElementCount === 0) {
+        inhalt.textContent = "Hier gibt es noch keinen Inhalt.";
     }
 }
-function addMenueKnopf(text, aktion) {
-    const knopf = document.createElement("button");
-    knopf.type = "button";
-    knopf.textContent = text;
-    knopf.addEventListener("click", () => {
-        aktion();
-        markiereMenuepunkt(text);
-    });
-    menueleiste.appendChild(knopf);
+function zeigeSeite(index) {
+    const seite = seiten[index];
+    holeElement("kapiteltitel").textContent = seitenTitel(seite, index + 1);
+    fuelleSeite(seite, holeElement("kapitelinhalt"));
+    zeigeAnsicht(inhaltsseite);
 }
-holeElement("ticket-weiter").addEventListener("click", () => zeigeAnsicht(erklaerungsseite));
-holeElement("erklaerung-weiter").addEventListener("click", () => zeigeAnsicht(startseite));
+// welche ansicht gezeigt wird steht in der adresse hinter dem # (#start, #besetzung, ...),
+// so geht auch der zurück-knopf vom browser bzw. handy
+function zeigeAusAdresse() {
+    let adresse = location.hash.slice(1);
+    try {
+        // umlaute stehen in der adresse als %C3%BC usw.
+        adresse = decodeURIComponent(adresse);
+    }
+    catch {
+        // kaputte adresse, dann so lassen wie sie ist
+    }
+    adresse = alsAdresse(adresse);
+    if (adresse === "") {
+        zeigeAnsicht(ticketseite);
+        return;
+    }
+    // die erste seite steht schon auf der startseite, deshalb erst ab index 1
+    if (heftGeladen) {
+        const index = findeSeite(adresse);
+        if (index > 0) {
+            zeigeSeite(index);
+            return;
+        }
+    }
+    // #start, die erste seite, eine unbekannte adresse oder das heft lädt noch
+    let fokus = null;
+    if (letzterLink && startseite.contains(letzterLink)) {
+        fokus = letzterLink;
+    }
+    zeigeAnsicht(startseite, fokus);
+}
+// merken welcher link auf der startseite zuletzt angeklickt wurde
+document.addEventListener("click", (ereignis) => {
+    if (ereignis.target instanceof Element) {
+        const link = ereignis.target.closest("a");
+        if (link && startseite.contains(link)) {
+            letzterLink = link;
+        }
+    }
+});
+window.addEventListener("hashchange", zeigeAusAdresse);
+if (location.hash) {
+    zeigeAusAdresse();
+}
 async function ladeHeft() {
     try {
         const antwort = await fetch("./content.json");
@@ -213,40 +363,20 @@ async function ladeHeft() {
         console.log("heft geladen:", heft);
         document.title = heft.Title + " – Digitales Programmheft";
         holeElement("stuecktitel").textContent = heft.Title;
-        const titelbild = holeElement("titelbild");
-        titelbild.replaceChildren();
-        if (heft.HeroImage.trim()) {
-            titelbild.appendChild(erstelleBild(heft.HeroImage));
+        // erste seite kommt direkt auf die startseite, die anderen erreicht man über links im text
+        seiten = heft.Pages || [];
+        if (seiten.length > 0) {
+            fuelleSeite(seiten[0], startinhalt);
         }
-        fuelleText(heft.Content, holeElement("einleitung"));
-        menueleiste.replaceChildren();
-        addMenueKnopf("Startseite", () => zeigeAnsicht(startseite));
-        addMenueKnopf("Über das Stück", () => zeigeText(heft));
-        // leere bilder rausfiltern, texte mitnehmen damit die reihenfolge passt
-        const bilder = [];
-        const texte = [];
-        if (heft.Gallery) {
-            heft.Gallery.forEach((pfad, index) => {
-                if (pfad.trim() === "") {
-                    return;
-                }
-                bilder.push(pfad);
-                let text = "";
-                if (heft.GalleryTexts && heft.GalleryTexts[index]) {
-                    text = heft.GalleryTexts[index];
-                }
-                texte.push(text);
-            });
+        else {
+            startinhalt.textContent = "Zu diesem Stück gibt es noch keine Inhalte.";
         }
-        if (bilder.length > 0) {
-            addMenueKnopf("Bilder", () => zeigeGalerie(bilder, heft.Bildunterschriften, texte));
-        }
-        markiereMenuepunkt("Startseite");
         heftGeladen = true;
         ladestatus.hidden = true;
-        holeElement("heftdaten").hidden = false;
-        menueleiste.hidden = startseite.hidden && inhaltsseite.hidden;
-        setzeMenueHoehe();
+        // falls direkt eine unterseite aufgerufen wurde (z.b. neu laden auf #besetzung)
+        if (location.hash && location.hash !== "#start") {
+            zeigeAusAdresse();
+        }
     }
     catch (fehler) {
         ladestatus.hidden = false;

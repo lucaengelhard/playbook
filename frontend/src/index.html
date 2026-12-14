@@ -136,35 +136,13 @@
                 }
             }
 
-            /* karten auf der startseite (eine pro seite aus dem json) */
-            .karte {
-                margin-bottom: 1.25rem;
-                padding: 1.25rem 1.5rem 1.5rem;
-                border: 2px solid #84515f;
-            }
-
-            .karte h2 {
-                font-size: clamp(1.75rem, 7vw, 2.25rem);
-            }
-
-            .karte-inhalt {
-                margin-top: 0.75rem;
-            }
-
-            .karte-inhalt > :last-child {
-                margin-bottom: 0;
-            }
-
-            .mehr-anzeigen {
-                display: inline-block;
-                padding: 0.25rem 0;
+            /* links im fließtext, kommen aus [text](ziel) im json */
+            .textlink {
                 color: #d8a6b2;
-                font-weight: 600;
-                text-decoration-thickness: 2px;
-                text-underline-offset: 0.2em;
+                text-underline-offset: 0.15em;
             }
 
-            .mehr-anzeigen:hover {
+            .textlink:hover {
                 color: #f0d9df;
             }
 
@@ -182,23 +160,28 @@
                 border-radius: 1.75rem;
             }
 
+            /* audio und video: abspielleiste vom browser, so breit wie bilder */
+            audio,
+            video {
+                display: block;
+                width: 100%;
+            }
+
+            video {
+                border-radius: 1rem;
+                background: #2b0e17;
+            }
+
+            .medium-fehler {
+                padding: 1rem;
+                border: 2px dashed #d8a6b2;
+                border-radius: 1rem;
+            }
+
             figcaption {
                 margin-top: 0.75rem;
                 color: #e6ccd2;
                 white-space: pre-line;
-            }
-
-            /* vorschau einer galerie: zwei kleine bilder nebeneinander */
-            .vorschau-raster {
-                display: grid;
-                grid-template-columns: 1fr 1fr;
-                gap: 1rem;
-                margin-bottom: 1rem;
-            }
-
-            .vorschau-raster img {
-                aspect-ratio: 16 / 9;
-                object-fit: cover;
             }
 
             /* galerie: ein bild pro breite, wischen zum nächsten */
@@ -350,8 +333,8 @@
             <section id="startseite" hidden>
                 <h1 id="stuecktitel" class="umrandet" tabindex="-1">Programmheft</h1>
                 <p id="status" role="status">Programmheft wird geladen …</p>
-                <!-- für jede seite aus dem json kommt hier eine karte rein -->
-                <div id="karten"></div>
+                <!-- hier kommt die erste seite aus dem json rein (bild, fließtext mit links) -->
+                <div id="startinhalt"></div>
             </section>
 
             <section id="inhaltsseite" hidden>

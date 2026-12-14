@@ -8,7 +8,7 @@ export type Page = {
   Components: Component[];
 };
 
-export type ComponentType = "RichText" | "Image" | "Gallery";
+export type ComponentType = "RichText" | "Image" | "Gallery" | "Audio" | "Video";
 
 // TODO make this a discriminated union?
 export type Component = {

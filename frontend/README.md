@@ -61,12 +61,20 @@ funktioniert auch die Zurück-Taste von Browser und Handy.
 
 ## Bauen und lokal testen
 
-`build.ps1` ist im Moment deaktiviert (auskommentiert), der Build wird
-neu aufgesetzt.
+Voraussetzung ist ein TypeScript-Compiler (`tsc`) auf `PATH`. Vom
+Projekt-Stammverzeichnis aus:
+
+- `go generate ./...` übersetzt das Frontend und aktualisiert `frontend/dist`.
+- `go run ./cmd/buildfrontend -preview` aktualisiert zusätzlich
+  `frontend/vorschau/` mit den Testdaten.
+
+Der Go-Build-Helfer funktioniert unter Windows, macOS und Linux; PowerShell
+wird nicht benötigt. Das Go-Programm bindet `frontend/dist` beim Kompilieren
+ein, daher `go generate ./...` vor `go build` ausführen.
 
 Das Frontend lädt `content.json` und die Bilder aus demselben Ordner
 wie `index.html`. Zum Testen den Ordner mit Live Server öffnen
 (nicht per Doppelklick, über `file://` funktioniert `fetch` nicht).
 
-Nur Typen prüfen, ohne etwas zu erzeugen: `tsc.cmd -p frontend/tsconfig.json`
+Nur Typen prüfen, ohne etwas zu erzeugen: `tsc -p frontend/tsconfig.json`
 

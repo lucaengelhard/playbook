@@ -38,9 +38,11 @@ const (
 	RichText ComponentType = "RichText"
 	Image    ComponentType = "Image"
 	Gallery  ComponentType = "Gallery"
+	Video    ComponentType = "Video"
+	Audio    ComponentType = "Audio"
 )
 
-var componentTypes = []ComponentType{RichText, Image, Gallery}
+var componentTypes = []ComponentType{RichText, Image, Gallery, Video, Audio}
 
 type Component struct {
 	Type    ComponentType
@@ -59,6 +61,12 @@ func NewComponent(compType ComponentType) *Component {
 		component.Content = ""
 	case Gallery:
 		component.Images = []*Component{}
+	case Video:
+		component.Path = ""
+		component.Content = ""
+	case Audio:
+		component.Path = ""
+		component.Content = ""
 	}
 	return component
 }
@@ -111,7 +119,84 @@ func (component *Component) Editor() (title string, editor fyne.CanvasObject) {
 		}
 
 		return string(component.Type), container.NewVBox(button, description)
+	case Audio:
+		button := widget.NewButton("Select Audio...", func() {})
+		button.OnTapped = func() {
+			file, err := zenity.SelectFile(
+				zenity.FileFilters{
+					{
+						Name:     "Audios",
+						Patterns: []string{"*.mp3", "*.ogg", "*.m4a"},
+						CaseFold: true,
+					},
+					{
+						Name:     "All Files",
+						Patterns: []string{"*"},
+						CaseFold: true,
+					},
+				})
 
+			if err != nil {
+				// TODO
+				return
+			}
+
+			component.Path = file
+			button.Text = file
+		}
+
+		if component.Path != "" {
+			button.Text = component.Path
+		}
+
+		description := widget.NewMultiLineEntry()
+		description.Text = component.Content
+		description.PlaceHolder = "Description"
+
+		description.OnChanged = func(s string) {
+			component.Content = s
+		}
+
+		return string(component.Type), container.NewVBox(button, description)
+	case Video:
+		button := widget.NewButton("Select Video...", func() {})
+		button.OnTapped = func() {
+			file, err := zenity.SelectFile(
+				zenity.FileFilters{
+					{
+						Name:     "Videos",
+						Patterns: []string{"*.mp4"},
+						CaseFold: true,
+					},
+					{
+						Name:     "All Files",
+						Patterns: []string{"*"},
+						CaseFold: true,
+					},
+				})
+
+			if err != nil {
+				// TODO
+				return
+			}
+
+			component.Path = file
+			button.Text = file
+		}
+
+		if component.Path != "" {
+			button.Text = component.Path
+		}
+
+		description := widget.NewMultiLineEntry()
+		description.Text = component.Content
+		description.PlaceHolder = "Description"
+
+		description.OnChanged = func(s string) {
+			component.Content = s
+		}
+
+		return string(component.Type), container.NewVBox(button, description)
 	case Gallery:
 		galleryForm := widget.NewForm()
 		button := widget.NewButton("Add Image...", func() {
@@ -133,6 +218,30 @@ func (component *Component) Editor() (title string, editor fyne.CanvasObject) {
 func (component *Component) Upload(dirPath string) error {
 	switch component.Type {
 	case Image:
+		file, err := os.ReadFile(component.Path)
+		if err != nil {
+			return err
+		}
+
+		component.Path = NewMediaPath(component.Path)
+
+		err = os.WriteFile(path.Join(dirPath, component.Path), file, 0755)
+		if err != nil {
+			return err
+		}
+	case Audio:
+		file, err := os.ReadFile(component.Path)
+		if err != nil {
+			return err
+		}
+
+		component.Path = NewMediaPath(component.Path)
+
+		err = os.WriteFile(path.Join(dirPath, component.Path), file, 0755)
+		if err != nil {
+			return err
+		}
+	case Video:
 		file, err := os.ReadFile(component.Path)
 		if err != nil {
 			return err

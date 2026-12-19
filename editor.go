@@ -18,6 +18,7 @@ import (
 	"github.com/ncruces/zenity"
 )
 
+//go:generate go run ./cmd/buildfrontend
 //go:embed all:frontend/dist
 var frontendFs embed.FS
 var frontendPath = path.Join("frontend", "dist")
